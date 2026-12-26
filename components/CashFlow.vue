@@ -4,7 +4,7 @@ import type {Payment,Expense,Reservation} from '~/composables/useRental'
 import {destinations, summarize} from '~/shared/receipts'
 
 const props=defineProps<{
-  payments:Payment[],expenses:Expense[],reservations:Reservation[],
+  busy:boolean,payments:Payment[],expenses:Expense[],reservations:Reservation[],
   nameOf:(r:Reservation)=>string,money:(n:number,c:string)=>string,
   simpleDate:(date:string)=>string
 }>()
@@ -52,14 +52,14 @@ const visible=computed(()=>movements.value.filter(m=>!filter.value ||
         <option value="unknown">Sin caja</option>
       </select>
     </div>
-    <div class="table-scroll"><table>
+    <div class="table-scroll mobile-list"><table>
       <thead><tr><th>Fecha</th><th>Concepto</th><th>Caja</th><th>Observaciones</th><th>Importe</th><th></th></tr></thead>
       <tbody>
         <tr v-for="m in visible" :key="m.table+m.id">
-          <td>{{simpleDate(m.date)}}</td><td>{{m.title}}<small>{{m.detail}}</small></td>
-          <td>{{m.account||'Sin caja'}} · {{m.currency}}</td><td class="notes">{{m.notes||'—'}}</td>
-          <td :class="m.amount<0?'out':'income'">{{m.amount>0?'+':''}}{{money(m.amount,m.currency)}}</td>
-          <td><button class="icon-button" aria-label="Eliminar movimiento" @click="emit('remove',m.table,m.id)"><Trash2 :size="17"/></button></td>
+          <td data-label="Fecha">{{simpleDate(m.date)}}</td><td data-label="Concepto">{{m.title}}<small>{{m.detail}}</small></td>
+          <td data-label="Caja">{{m.account||'Sin caja'}} · {{m.currency}}</td><td data-label="Observaciones" class="notes">{{m.notes||'—'}}</td>
+          <td data-label="Importe" :class="m.amount<0?'out':'income'">{{m.amount>0?'+':''}}{{money(m.amount,m.currency)}}</td>
+          <td data-label=""><ConfirmAction question="¿Eliminar el movimiento y recalcular el saldo?" class="icon-button" label="Eliminar movimiento" :disabled="busy" @accept="emit('remove',m.table,m.id)"><Trash2 :size="17"/></ConfirmAction></td>
         </tr>
         <tr v-if="!visible.length"><td colspan="6" class="empty">No hay movimientos en esta selección.</td></tr>
       </tbody>

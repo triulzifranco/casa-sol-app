@@ -1,14 +1,30 @@
 <script setup lang="ts">
-import {CalendarDays,LayoutDashboard,Users,Wallet,Settings,MapPin,ChevronLeft,ChevronRight,Plus,ArrowUpRight,CheckCircle2,Clock,LogIn,LogOut,Menu,X,Search,CalendarCheck,CalendarRange,Home,Wrench,LockKeyhole,MessageCircle,FileText,Trash2,Edit3,Receipt,ExternalLink,ImagePlus,AlertCircle,PanelLeftClose,Filter,MoreHorizontal,Info,Sun} from 'lucide-vue-next'
+import {CalendarDays,LayoutDashboard,Users,Wallet,Settings,MapPin,ChevronLeft,ChevronRight,Plus,ArrowUpRight,CheckCircle2,Clock,LogIn,LogOut,X,Search,CalendarCheck,CalendarRange,Home,Wrench,LockKeyhole,MessageCircle,FileText,Trash2,Edit3,Receipt,ExternalLink,ImagePlus,AlertCircle,PanelLeftClose,Filter,MoreHorizontal,Info,Sun} from 'lucide-vue-next'
 import {destinations,validReceipt} from '~/shared/receipts'
 import {dateKey,parseDate,addDays,nights,type Reservation,type Guest} from '~/composables/useRental'
 const {data,demo,user,ready,init,login,logout,save,recordPayment,remove,upload,viewDocument,deleteDocument}=useRental()
-const tab=ref('Calendario'),menu=ref(false),property=ref(''),period=ref(new Date(new Date().getFullYear(),new Date().getMonth(),1,12)),query=ref(''),statusFilter=ref('ALL'),modal=ref(''),selected=ref(''),error=ref(''),notice=ref(''),busy=ref(false),currency=ref('ARS'),email=ref(''),password=ref('')
-const form=reactive<any>({}),detail=ref<any>(null)
+const property=ref(''),period=ref(new Date(new Date().getFullYear(),new Date().getMonth(),1,12)),query=ref(''),statusFilter=ref('ALL'),screen=ref(''),selected=ref(''),error=ref(''),notice=ref(''),busy=ref(false),currency=ref('ARS'),email=ref(''),password=ref('')
+const form=reactive<any>({})
 const nav=[{name:'Calendario',icon:CalendarDays},{name:'Reservas',icon:CalendarCheck},{name:'Huéspedes',icon:Users},{name:'Finanzas',icon:Wallet},{name:'Configuración',icon:Settings}]
 const types:any={BOOKING:'Reserva',OWNER_USE:'Uso propio',MAINTENANCE:'Mantenimiento',BLOCKED:'Bloqueo'}
 const statuses:any={PENDING:'Pendiente',CONFIRMED:'Confirmada',CHECKED_IN:'En alojamiento',CHECKED_OUT:'Finalizada',CANCELLED:'Cancelada'}
-const confirm=(message:string)=>window.confirm(message)
+const router=useRouter()
+const route=useRoute()
+const sections=['','reservas','huespedes','finanzas','configuracion']
+const section=computed(()=>route.path.split('/')[2]||'')
+const tab=computed(()=>nav[sections.indexOf(section.value)]?.name||nav[0].name)
+const base=(slug:string)=>slug?'/admin/'+slug:'/admin'
+const go=(path:string)=>router.push({path:'/admin/'+path,state:{fromAdmin:route.fullPath}})
+const searchByTab=new Map<string,string>()
+watch(tab,(next,prev)=>{
+ searchByTab.set(prev,query.value)
+ query.value=searchByTab.get(next)||''
+})
+const close=()=>{
+ const state=window.history.state
+ if(state?.fromAdmin && state.fromAdmin===state.back)router.back()
+ else router.replace(base(section.value))
+}
 const today=dateKey(new Date())
 const activeProperty=computed(()=>data.properties.find(x=>x.id===property.value)||data.properties[0])
 watch(()=>data.properties.length,()=>{if(!property.value||!data.properties.some(x=>x.id===property.value))property.value=data.properties[0]?.id||''},{immediate:true})
@@ -44,12 +60,26 @@ const expensesList=computed(()=>data.expenses.filter(e=>e.property_id===activePr
 const currentReservation=computed(()=>data.reservations.find(r=>r.id===selected.value))
 const currentGuest=computed(()=>data.guests.find(g=>g.id===selected.value))
 const paymentReservation=computed(()=>data.reservations.find(r=>r.id===form.reservation_id))
-const switchTab=(t:string)=>{tab.value=t;query.value='';statusFilter.value='ALL';menu.value=false}
+const switchTab=(t:string)=>router.push(base(sections[nav.findIndex(n=>n.name===t)]))
 const move=(n:number)=>period.value=new Date(period.value.getFullYear(),period.value.getMonth()+n,1,12)
-const openModal=(m:string,fields:any={})=>{error.value='';notice.value='';Object.keys(form).forEach(k=>delete form[k]);Object.assign(form,fields);modal.value=m}
-const close=()=>{modal.value='';error.value=''}
+const display=(name:string,fields:any={})=>{
+  for(const key of Object.keys(form))delete form[key]
+  Object.assign(form,fields)
+  screen.value=name
+}
+
 const flash=(msg:string)=>{notice.value=msg;setTimeout(()=>{if(notice.value===msg)notice.value=''},3500)}
-const guard=async(fn:()=>Promise<void>)=>{if(busy.value)return;error.value='';busy.value=true;try{await fn()}catch(e:any){error.value=e.message||String(e)}finally{busy.value=false}}
+const guard=async(fn:()=>Promise<void>)=>{
+ if(busy.value)return
+ error.value=''
+ busy.value=true
+ try{await fn()}
+ catch(e:any){
+   error.value=e.message||String(e)
+   await nextTick()
+   document.querySelector('.inner-page [role=alert]')?.scrollIntoView({block:'nearest'})
+ }finally{busy.value=false}
+}
 const paymentDefaults=(c='ARS')=>({box:c==='USD'?2:0,received:'',credit:'',paymentDate:dateKey(new Date()),paymentNotes:'',paymentId:crypto.randomUUID()})
 const buildReceipt=(reservation_id:string,agreed_currency:string,due:number)=>{
  const d=destinations[form.box]
@@ -61,14 +91,22 @@ const buildReceipt=(reservation_id:string,agreed_currency:string,due:number)=>{
  return payment
 }
 const deleteMovement=(table:'payments'|'expenses',id:string)=>{
- if(window.confirm('¿Eliminar este movimiento y recalcular el saldo?'))guard(async()=>{
+ guard(async()=>{
    await remove(table,id);flash('Movimiento eliminado')
  })
 }
-const newReservation=(date=today)=>openModal('reservation',{...paymentDefaults(),initial:false,bookingId:crypto.randomUUID(),id:'',type:'BOOKING',status:'PENDING',property_id:activeProperty.value?.id||'',guest_id:'',guest_name:'',guest_phone:'',check_in:date,check_out:dateKey(addDays(parseDate(date),1)),people:2,total:0,currency:'ARS',notes:''})
-const editReservation=(r:Reservation)=>openModal('reservation',{...r,guest_id:r.guest_id||'',guest_name:'',guest_phone:''})
-const showReservation=(r:Reservation)=>{selected.value=r.id;openModal('reservation-detail')}
-const showGuest=(g:Guest)=>{selected.value=g.id;openModal('guest-detail')}
+const newReservation=(date=today)=>go('reservas/nueva/'+date)
+const editReservation=(r:Reservation)=>go('reservas/'+r.id+'/editar')
+const showReservation=(r:Reservation)=>go('reservas/'+r.id)
+const showGuest=(g:Guest)=>go('huespedes/'+g.id)
+const openGuest=(g?:Guest)=>go('huespedes/'+(g?g.id+'/editar':'nuevo'))
+const openPayment=(id:string)=>go('finanzas/cobro'+(id?'/'+id:''))
+const openExpense=()=>go('finanzas/gasto')
+const openProperty=(p?:{id:string})=>go('configuracion/'+(p?p.id+'/editar':'nueva'))
+const prepareReservation=(date=today)=>display('reservation',{...paymentDefaults(),initial:false,bookingId:crypto.randomUUID(),id:'',type:'BOOKING',status:'PENDING',property_id:activeProperty.value?.id||'',guest_id:'',guest_name:'',guest_phone:'',check_in:date,check_out:dateKey(addDays(parseDate(date),1)),people:2,total:0,currency:'ARS',notes:''})
+
+
+
 const saveReservation=()=>guard(async()=>{
  if(!form.property_id)throw new Error('Primero creá una propiedad.')
  if(form.check_out<=form.check_in)throw new Error('La salida debe ser posterior al ingreso.')
@@ -90,11 +128,11 @@ const saveReservation=()=>guard(async()=>{
  const {id,check_in}=form
  period.value=new Date(parseDate(check_in).getFullYear(),parseDate(check_in).getMonth(),1,12);close();flash(id?'Reserva actualizada':'Registro creado')
 })
-const openGuest=(g?:Guest)=>openModal('guest',g?{...g}:{name:'',phone:'',email:'',notes:''})
+
 const saveGuest=()=>guard(async()=>{await save('guests',{...form,name:form.name.trim()});close();flash('Huésped guardado')})
-const openPayment=(id:string)=>{
+const preparePayment=(id:string)=>{
  const r=data.reservations.find(x=>x.id===id)
- openModal('payment',{...paymentDefaults(r?.currency),reservation_id:id,
+ display('payment',{...paymentDefaults(r?.currency),reservation_id:id,
    received:r?Math.round((r.total-paid(id))*100)/100:''})
 }
 const savePayment=()=>guard(async()=>{
@@ -103,7 +141,7 @@ const savePayment=()=>guard(async()=>{
  await recordPayment(buildReceipt(r.id,r.currency,r.total-paid(r.id)))
  close();flash('Pago registrado')
 })
-const openExpense=()=>openModal('expense',{property_id:activeProperty.value?.id,description:'',category:'Limpieza',date:dateKey(new Date()),amount:'',box:0,notes:''})
+
 const saveExpense=()=>guard(async()=>{
  const {property_id,description,category,date,amount,box,notes}=form
  if(!property_id||Number(amount)<=0)throw new Error('Ingresá una propiedad e importe válido.')
@@ -111,11 +149,11 @@ const saveExpense=()=>guard(async()=>{
  close();flash('Gasto registrado')
 })
 
-const openProperty=(p:any=null)=>openModal('property',p?{...p}:{name:'',location:'Valeria del Mar, Buenos Aires'})
+
 const saveProperty=()=>guard(async()=>{await save('properties',{...form});close();flash('Propiedad guardada')})
 const uploadFile=async(e:Event)=>{const input=e.target as HTMLInputElement,file=input.files?.[0];if(!file||!currentGuest.value)return;await guard(async()=>{await upload(currentGuest.value!.id,file);flash('Documento cargado')});input.value=''}
-const removeDoc=(d:any)=>{if(confirm('¿Eliminar definitivamente este documento?'))guard(async()=>{await deleteDocument(d);flash('Documento eliminado')})}
-const cancelReservation=(r:Reservation)=>{if(confirm('¿Cancelar esta reserva y liberar sus fechas?'))guard(async()=>{await save('reservations',{...r,status:'CANCELLED'});flash('Reserva cancelada')})}
+const removeDoc=(d:any)=>guard(async()=>{await deleteDocument(d);flash('Documento eliminado')})
+const cancelReservation=(r:Reservation)=>guard(async()=>{await save('reservations',{...r,status:'CANCELLED'});flash('Reserva cancelada')})
 const addCompanion=(r:Reservation)=>guard(async()=>{if(!form.companion)throw new Error('Elegí un huésped.');if(form.companion===r.guest_id||data.reservation_guests.some(x=>x.reservation_id===r.id&&x.guest_id===form.companion))throw new Error('El huésped ya está incluido.');await save('reservation_guests',{reservation_id:r.id,guest_id:form.companion});form.companion='';flash('Acompañante agregado')})
 const wa=(r:Reservation,kind:string)=>{
  const g=guest(r.guest_id),phone=g?.phone.replace(/[^0-9]/g,'')||''
@@ -123,28 +161,86 @@ const wa=(r:Reservation,kind:string)=>{
  const txt=kind==='payment'?'Hola '+g?.name+', te recordamos que el saldo de tu reserva es '+money(Number(r.total)-paid(r.id),r.currency)+'. Gracias.':kind==='checkin'?'Hola '+g?.name+', te esperamos en '+activeProperty.value?.name+' el '+simpleDate(r.check_in)+'. Coordinemos el horario de ingreso.':'Hola '+g?.name+', te compartimos los datos de tu reserva en '+activeProperty.value?.name+': ingreso '+simpleDate(r.check_in)+' y salida '+simpleDate(r.check_out)+'. Importe total '+money(Number(r.total),r.currency)+'. ¡Gracias!'
  window.open('https://wa.me/'+phone+'?text='+encodeURIComponent(txt),'_blank','noopener,noreferrer')
 }
-onMounted(()=>guard(init))
+const loaded=ref(demo)
+const initialize=async(fn:()=>Promise<void>)=>{
+ loaded.value=false
+ await fn()
+ loaded.value=true
+}
+onMounted(()=>{if(!demo)guard(()=>initialize(init))})
+watch(user,u=>{if(!u){loaded.value=false;display('');query.value='';searchByTab.clear()}})
+
+function resolveScreen(){
+ if(!loaded.value||(!demo&&!user.value))return
+ const [, ,area,id,action,...extra]=route.path.replace(/\/+$/,'').split('/')
+ error.value=''
+ selected.value=''
+ display('')
+ if(!id && sections.includes(area||''))return
+ if(extra.length)return display('missing')
+ if(area==='reservas'){
+   if(id==='nueva'&&(!action||(/^\d{4}-\d{2}-\d{2}$/.test(action)&&dateKey(parseDate(action))===action)))
+     return prepareReservation(action||today)
+   const r=data.reservations.find(x=>x.id===id)
+   if(r){
+     selected.value=r.id
+     if(!action)return display('reservation-detail')
+     if(action==='editar')return display('reservation',{...r,guest_id:r.guest_id||'',guest_name:'',guest_phone:''})
+   }
+ }
+ if(area==='huespedes'){
+   if(id==='nuevo'&&!action)return display('guest',{name:'',phone:'',email:'',notes:''})
+   const g=guest(id)
+   if(g){
+     selected.value=g.id
+     if(!action)return display('guest-detail')
+     if(action==='editar')return display('guest',{...g})
+   }
+ }
+ if(area==='finanzas'){
+   if(id==='gasto'&&!action)return display('expense',{property_id:activeProperty.value?.id,description:'',category:'Limpieza',date:dateKey(new Date()),amount:'',box:0,notes:''})
+   if(id==='cobro'&&(!action||data.reservations.some(r=>r.id===action)))return preparePayment(action||'')
+ }
+ if(area==='configuracion'){
+   if(id==='nueva'&&!action)return display('property',{name:'',location:'Valeria del Mar, Buenos Aires'})
+   const p=data.properties.find(x=>x.id===id)
+   if(p&&action==='editar')return display('property',{...p})
+ }
+ display('missing')
+}
+watch([()=>route.path,loaded],resolveScreen,{immediate:true})
+watch(()=>route.path,async()=>{
+ await nextTick()
+ document.querySelector<HTMLElement>('.inner-head h1, .main-content .page-heading h1')?.focus({preventScroll:true})
+})
+useHead({title:()=>tab.value+' · Casa Sol'})
 </script>
 <template>
 <div v-if="!ready" class="login-screen"><div class="login-card">Cargando administración…</div></div>
-<div v-else-if="!demo&&!user" class="login-screen"><form class="login-card" @submit.prevent="guard(async()=>{try{await login(email,password)}finally{password=''}})"><div class="brandmark"><img src="/brand/casa-sol-seal.png" alt="" width="48" height="48"></div><h1>Bienvenido a Casa Sol</h1><p>Acceso privado a la administración.</p><label>Correo electrónico<input v-model="email" type="email" required autocomplete="username"></label><label>Contraseña<input v-model="password" required type="password" autocomplete="current-password"></label><p v-if="error" class="error">{{error}}</p><button class="btn primary" :disabled="busy">Ingresar</button></form></div>
-<div v-else class="app-shell">
-  <aside class="sidebar" :class="{open:menu}">
+<div v-else-if="!demo&&!user" class="login-screen"><form class="login-card" @submit.prevent="guard(async()=>{try{await initialize(()=>login(email,password))}finally{password=''}})"><div class="brandmark"><img src="/brand/casa-sol-seal.png" alt="" width="48" height="48"></div><h1>Bienvenido a Casa Sol</h1><p>Acceso privado a la administración.</p><label>Correo electrónico<input v-model="email" type="email" required autocomplete="username"></label><label>Contraseña<input v-model="password" required type="password" autocomplete="current-password"></label><p v-if="error" class="error">{{error}}</p><button class="btn primary" :disabled="busy">Ingresar</button></form></div>
+<div v-else-if="!loaded" class="login-screen">{{error||"Cargando administración…"}}<button v-if="error" class="btn secondary" @click="guard(()=>initialize(init))">Reintentar</button></div>
+<div v-else class="app-shell" :class="{internal:screen}">
+  <aside class="sidebar">
     <div class="brand"><div class="brandmark"><img src="/brand/casa-sol-seal.png" alt="" width="48" height="48"></div><div><strong>Casa Sol</strong><small>VALERIA DEL MAR</small></div></div>
     <div class="property-card"><div class="property-icon"><Home :size="19"/></div><div><span>Tu alojamiento</span><select v-model="property" aria-label="Propiedad"><option v-if="!data.properties.length" value="">Sin propiedad</option><option v-for="p in data.properties" :key="p.id" :value="p.id">{{p.name}}</option></select></div></div>
     <p class="nav-label">ADMINISTRACIÓN</p>
     <nav><button v-for="n in nav" :key="n.name" :class="{active:tab===n.name}" @click="switchTab(n.name)"><component :is="n.icon" :size="19" stroke-width="1.8"/><span>{{n.name}}</span><span v-if="tab===n.name" class="nav-dot"></span></button></nav>
     <div class="sidebar-bottom"><NuxtLink to="/portal" class="portal-link"><div class="portal-icon"><ExternalLink :size="19"/></div><div><b>Portal de huéspedes</b><span>Vista previa</span></div></NuxtLink><div class="profile"><div class="avatar">{{demo?'F':user?.email?.[0]?.toUpperCase()||'A'}}</div><div><b>Administrador</b><small>{{demo?'Modo demostración':user?.email}}</small></div><button v-if="!demo" class="icon-button" aria-label="Cerrar sesión" @click="guard(logout)"><LogOut :size="18"/></button></div></div>
   </aside>
-  <div v-if="menu" class="mobile-backdrop" @click="menu=false"></div>
+  <nav class="mobile-tabs" v-if="!screen" aria-label="Secciones">
+    <button v-for="(n,i) in nav" :key="n.name" :aria-current="tab===n.name?'page':undefined" @click="switchTab(n.name)">
+      <component :is="n.icon" :size="21"/>{{i===4?'Ajustes':n.name}}
+    </button>
+  </nav>
   <main class="main">
-    <header class="topbar"><div class="crumb"><button class="icon-button mobile-menu" aria-label="Abrir menú" @click="menu=true"><Menu/></button><span><MapPin :size="15"/> Valeria del Mar</span><span class="slash">/</span><b>{{tab}}</b></div><div class="top-actions"><span class="private-label"><LockKeyhole :size="14"/> Privado</span><button class="btn primary top-new" @click="newReservation()"><Plus :size="19"/> Nueva reserva</button></div></header>
+    <header class="topbar" v-if="!screen"><div class="crumb"><select v-if="data.properties.length>1" class="mobile-property" v-model="property" aria-label="Propiedad"><option v-for="p in data.properties" :key="p.id" :value="p.id">{{p.name}}</option></select><strong v-else class="mobile-property">{{activeProperty?.name||"Casa Sol"}}</strong><span><MapPin :size="15"/> Valeria del Mar</span><span class="slash">/</span><b>{{tab}}</b></div><div class="top-actions"><span class="private-label"><LockKeyhole :size="14"/> Privado</span><button class="btn primary top-new" @click="newReservation()"><Plus :size="19"/> Nueva reserva</button></div></header>
     <div class="main-content">
       <div class="demo-banner" v-if="demo"><Info :size="17"/><span><b>Modo demostración.</b> Datos ficticios, cambios temporales. No cargues datos ni documentos reales.</span></div>
       <div v-if="notice" class="toast"><CheckCircle2 :size="20"/>{{notice}}<button class="icon-button" @click="notice=''"><X :size="16"/></button></div>
-      <p v-if="error&&!modal" class="error">{{error}}</p>
+      <template v-if="!screen">
+      <p v-if="error" class="error">{{error}}</p>
       <section v-if="tab==='Calendario'">
-        <div class="page-heading"><div><p class="eyebrow">TU ESPACIO EN LA COSTA</p><h1>Calendario de reservas</h1><p class="subtitle">Organizá tus estadías y consultá la disponibilidad de un vistazo.</p></div><div class="header-date"><CalendarDays :size="17"/> {{new Date().toLocaleDateString('es-AR',{weekday:'long',day:'numeric',month:'long'})}}</div></div>
+        <div class="page-heading"><div><p class="eyebrow">TU ESPACIO EN LA COSTA</p><h1 tabindex="-1">Calendario de reservas</h1><p class="subtitle">Organizá tus estadías y consultá la disponibilidad de un vistazo.</p></div><div class="header-date"><CalendarDays :size="17"/> {{new Date().toLocaleDateString('es-AR',{weekday:'long',day:'numeric',month:'long'})}}</div></div>
         <div class="metrics">
           <div class="metric"><div class="metric-top"><span>Ocupación del mes</span><div class="metric-icon teal"><CalendarRange :size="19"/></div></div><strong>{{rate}}<small>%</small></strong><div class="metric-bottom"><div class="progress"><i :style="{width:rate+'%'}"></i></div><span>{{bookedNights}} de {{monthDays}} noches</span></div></div>
           <div class="metric"><div class="metric-top"><span>Reservas del mes</span><div class="metric-icon blue"><CalendarCheck :size="19"/></div></div><strong>{{bookingMonth.length}}</strong><div class="metric-bottom"><span class="tiny-dot teal-dot"></span>{{bookingMonth.filter(r=>r.status==='CONFIRMED'||r.status==='CHECKED_IN').length}} confirmadas · {{bookingMonth.filter(r=>r.status==='PENDING').length}} pendientes</div></div>
@@ -164,25 +260,30 @@ onMounted(()=>guard(init))
         </div>
       </section>
       <section v-else-if="tab==='Reservas'">
-        <div class="page-heading"><div><p class="eyebrow">ESTADÍAS</p><h1>Reservas</h1><p class="subtitle">Consultá, modificá y gestioná todas las estadías y bloqueos.</p></div><button class="btn primary" @click="newReservation()"><Plus :size="18"/> Nueva reserva</button></div>
-        <div class="panel"><div class="table-tools"><div class="search"><Search :size="18"/><input v-model="query" placeholder="Buscar huésped, fecha o reserva…"></div><select v-model="statusFilter"><option value="ALL">Todos los estados</option><option v-for="(v,k) in statuses" :value="k">{{v}}</option></select></div><div class="table-scroll"><table><thead><tr><th>Huésped / Tipo</th><th>Ingreso</th><th>Salida</th><th>Noches</th><th>Estado</th><th>Total</th><th>Saldo</th><th></th></tr></thead><tbody><tr v-for="r in list" :key="r.id" @click="showReservation(r)" tabindex="0" @keydown.enter="showReservation(r)"><td><b>{{nameOf(r)}}</b><small>{{types[r.type]}}</small></td><td>{{simpleDate(r.check_in)}}</td><td>{{simpleDate(r.check_out)}}</td><td>{{nights(r.check_in,r.check_out)}}</td><td><span class="status" :class="colorOf(r)">{{statuses[r.status]}}</span></td><td>{{r.type==='BOOKING'?money(r.total,r.currency):'—'}}</td><td>{{r.type==='BOOKING'?money(r.total-paid(r.id),r.currency):'—'}}</td><td><ChevronRight :size="17"/></td></tr><tr v-if="!list.length"><td colspan="8" class="empty">No hay registros que coincidan.</td></tr></tbody></table></div></div>
+        <div class="page-heading"><div><p class="eyebrow">ESTADÍAS</p><h1 tabindex="-1">Reservas</h1><p class="subtitle">Consultá, modificá y gestioná todas las estadías y bloqueos.</p></div><button class="btn primary" @click="newReservation()"><Plus :size="18"/> Nueva reserva</button></div>
+        <div class="panel"><div class="table-tools"><div class="search"><Search :size="18"/><input v-model="query" placeholder="Buscar huésped, fecha o reserva…"></div><select v-model="statusFilter"><option value="ALL">Todos los estados</option><option v-for="(v,k) in statuses" :value="k">{{v}}</option></select></div><div class="table-scroll mobile-list"><table><thead><tr><th>Huésped / Tipo</th><th>Ingreso</th><th>Salida</th><th>Noches</th><th>Estado</th><th>Total</th><th>Saldo</th><th></th></tr></thead><tbody><tr v-for="r in list" :key="r.id" @click="showReservation(r)" tabindex="0" @keydown.enter="showReservation(r)"><td data-label="Huésped / Tipo"><b>{{nameOf(r)}}</b><small>{{types[r.type]}}</small></td><td data-label="Ingreso">{{simpleDate(r.check_in)}}</td><td data-label="Salida">{{simpleDate(r.check_out)}}</td><td data-label="Noches">{{nights(r.check_in,r.check_out)}}</td><td data-label="Estado"><span class="status" :class="colorOf(r)">{{statuses[r.status]}}</span></td><td data-label="Total">{{r.type==='BOOKING'?money(r.total,r.currency):'—'}}</td><td data-label="Saldo">{{r.type==='BOOKING'?money(r.total-paid(r.id),r.currency):'—'}}</td><td data-label=""><ChevronRight :size="17"/></td></tr><tr v-if="!list.length"><td colspan="8" class="empty">No hay registros que coincidan.</td></tr></tbody></table></div></div>
       </section>
       <section v-else-if="tab==='Huéspedes'">
-        <div class="page-heading"><div><p class="eyebrow">CONTACTOS</p><h1>Huéspedes</h1><p class="subtitle">Administrá los datos y la documentación de tus huéspedes.</p></div><button class="btn primary" @click="openGuest()"><Plus :size="18"/> Nuevo huésped</button></div><div class="panel"><div class="table-tools"><div class="search"><Search :size="18"/><input v-model="query" placeholder="Buscar nombre, teléfono o correo…"></div></div><div class="table-scroll"><table><thead><tr><th>Nombre</th><th>Teléfono</th><th>Correo</th><th>Reservas</th><th>Documentación</th><th></th></tr></thead><tbody><tr v-for="g in guestsList" :key="g.id" @click="showGuest(g)" tabindex="0" @keydown.enter="showGuest(g)"><td><div class="guest-cell"><div class="avatar">{{g.name.charAt(0)}}</div><b>{{g.name}}</b></div></td><td>{{g.phone||'—'}}</td><td>{{g.email||'—'}}</td><td>{{data.reservations.filter(r=>r.guest_id===g.id).length}}</td><td>{{data.documents.filter(d=>d.guest_id===g.id).length}} archivos</td><td><ChevronRight :size="17"/></td></tr><tr v-if="!guestsList.length"><td colspan="6" class="empty">No hay huéspedes.</td></tr></tbody></table></div></div>
+        <div class="page-heading"><div><p class="eyebrow">CONTACTOS</p><h1 tabindex="-1">Huéspedes</h1><p class="subtitle">Administrá los datos y la documentación de tus huéspedes.</p></div><button class="btn primary" @click="openGuest()"><Plus :size="18"/> Nuevo huésped</button></div><div class="panel"><div class="table-tools"><div class="search"><Search :size="18"/><input v-model="query" placeholder="Buscar nombre, teléfono o correo…"></div></div><div class="table-scroll mobile-list"><table><thead><tr><th>Nombre</th><th>Teléfono</th><th>Correo</th><th>Reservas</th><th>Documentación</th><th></th></tr></thead><tbody><tr v-for="g in guestsList" :key="g.id" @click="showGuest(g)" tabindex="0" @keydown.enter="showGuest(g)"><td data-label="Nombre"><div class="guest-cell"><div class="avatar">{{g.name.charAt(0)}}</div><b>{{g.name}}</b></div></td><td data-label="Teléfono">{{g.phone||'—'}}</td><td data-label="Correo">{{g.email||'—'}}</td><td data-label="Reservas">{{data.reservations.filter(r=>r.guest_id===g.id).length}}</td><td data-label="Documentación">{{data.documents.filter(d=>d.guest_id===g.id).length}} archivos</td><td data-label=""><ChevronRight :size="17"/></td></tr><tr v-if="!guestsList.length"><td colspan="6" class="empty">No hay huéspedes.</td></tr></tbody></table></div></div>
       </section>
       <section v-else-if="tab==='Finanzas'">
-        <div class="page-heading"><div><p class="eyebrow">CONTROL ECONÓMICO</p><h1>Finanzas</h1><p class="subtitle">Saldos por caja desde el primer movimiento de la propiedad.</p></div><div class="actions"><button class="btn secondary" @click="openExpense()"><Plus :size="18"/> Gasto</button><button class="btn primary" @click="openPayment('')"><Plus :size="18"/> Ingreso por reserva</button></div></div>
-        <CashFlow :payments="paymentList" :expenses="expensesList" :reservations="reservations" :name-of="nameOf" :money="money" :simple-date="simpleDate" @remove="deleteMovement"/>
+        <div class="page-heading"><div><p class="eyebrow">CONTROL ECONÓMICO</p><h1 tabindex="-1">Finanzas</h1><p class="subtitle">Saldos por caja desde el primer movimiento de la propiedad.</p></div><div class="actions"><button class="btn secondary" @click="openExpense()"><Plus :size="18"/> Gasto</button><button class="btn primary" @click="openPayment('')"><Plus :size="18"/> Ingreso por reserva</button></div></div>
+        <CashFlow :busy="busy" :payments="paymentList" :expenses="expensesList" :reservations="reservations" :name-of="nameOf" :money="money" :simple-date="simpleDate" @remove="deleteMovement"/>
         <div class="inline-note">Pendiente de cobro · {{money(balance,currency)}} <select v-model="currency" aria-label="Moneda del saldo"><option>ARS</option><option>USD</option></select></div>
       </section>
-      <section v-else><div class="page-heading"><div><p class="eyebrow">TU ALOJAMIENTO</p><h1>Configuración</h1><p class="subtitle">Gestioná las propiedades que administrás.</p></div><button class="btn primary" @click="openProperty()"><Plus :size="18"/> Nueva propiedad</button></div><div class="panel"><div class="panel-head"><h2>Propiedades</h2></div><div v-for="p in data.properties" :key="p.id" class="property-row"><div class="property-icon"><Home :size="24"/></div><div><b>{{p.name}}</b><small>{{p.location}}</small></div><button class="btn secondary" @click="openProperty(p)"><Edit3 :size="17"/> Editar</button></div><div v-if="!data.properties.length" class="empty">Creá tu primera propiedad para comenzar.</div></div><div class="panel settings-card"><LockKeyhole :size="24"/><div><h2>Acceso y documentación</h2><p>{{demo?'La carga de documentos está deshabilitada durante la demostración. Iniciá sesión en la versión privada para cargar documentos.':'Los documentos se guardan en un bucket privado, con enlaces temporales de acceso.'}}</p></div></div></section>
-    </div>
-  </main>
-  <div v-if="modal" class="modal-backdrop" @click.self="close">
-    <div class="dialog" role="dialog" aria-modal="true" :aria-label="modal">
-      <div class="dialog-head"><div><p class="eyebrow">{{modal.includes('reservation')?'ESTADÍA':modal.includes('guest')?'HUÉSPED':'ADMINISTRACIÓN'}}</p><h2>{{modal==='reservation'?(form.id?'Editar registro':'Nueva reserva o bloqueo'):modal==='reservation-detail'?'Detalle de estadía':modal==='guest'?(form.id?'Editar huésped':'Nuevo huésped'):modal==='guest-detail'?'Ficha del huésped':modal==='payment'?'Registrar pago':modal==='expense'?'Registrar gasto':'Propiedad'}}</h2></div><button class="icon-button" @click="close" aria-label="Cerrar"><X :size="22"/></button></div>
-      <p v-if="error" class="error"><AlertCircle :size="17"/>{{error}}</p>
-      <form v-if="modal==='reservation'" class="form" @submit.prevent="saveReservation">
+      <section v-else><div class="page-heading"><div><p class="eyebrow">TU ALOJAMIENTO</p><h1 tabindex="-1">Configuración</h1><p class="subtitle">Gestioná las propiedades que administrás.</p></div><button class="btn primary" @click="openProperty()"><Plus :size="18"/> Nueva propiedad</button></div><div class="panel"><div class="panel-head"><h2>Propiedades</h2></div><div v-for="p in data.properties" :key="p.id" class="property-row"><div class="property-icon"><Home :size="24"/></div><div><b>{{p.name}}</b><small>{{p.location}}</small></div><button class="btn secondary" @click="openProperty(p)"><Edit3 :size="17"/> Editar</button></div><div v-if="!data.properties.length" class="empty">Creá tu primera propiedad para comenzar.</div></div><div class="panel settings-card"><LockKeyhole :size="24"/><div><h2>Acceso y documentación</h2><p>{{demo?'La carga de documentos está deshabilitada durante la demostración. Iniciá sesión en la versión privada para cargar documentos.':'Los documentos se guardan en un bucket privado, con enlaces temporales de acceso.'}}</p></div></div><div class="mobile-account panel"><NuxtLink to="/portal">Portal de huéspedes</NuxtLink>
+        <button class="btn secondary" v-if="!demo" @click="guard(logout)"><LogOut :size="18"/> Cerrar sesión</button></div></section>
+
+
+
+
+      </template>
+      <section v-else class="inner-page" :key="route.path">
+        <button class="back-link" @click="close"><ChevronLeft :size="20"/> Volver</button>
+        <h1 v-if="screen==='missing'">Registro no encontrado</h1>
+        <header v-else class="inner-head"><div><p class="eyebrow">{{screen.includes('reservation')?'ESTADÍA':screen.includes('guest')?'HUÉSPED':'ADMINISTRACIÓN'}}</p><h1 tabindex="-1">{{screen==='reservation'?(form.id?'Editar registro':'Nueva reserva o bloqueo'):screen==='reservation-detail'?'Detalle de estadía':screen==='guest'?(form.id?'Editar huésped':'Nuevo huésped'):screen==='guest-detail'?'Ficha del huésped':screen==='payment'?'Registrar pago':screen==='expense'?'Registrar gasto':'Propiedad'}}</h1></div></header>
+      <p v-if="error" role="alert" class="error"><AlertCircle :size="17"/>{{error}}</p>
+      <form v-if="screen==='reservation'" class="form" @submit.prevent="saveReservation">
         <div class="two"><label>Tipo<select v-model="form.type" required><option v-for="(v,k) in types" :value="k">{{v}}</option></select></label><label>Propiedad<select v-model="form.property_id" required><option v-for="p in data.properties" :value="p.id">{{p.name}}</option></select></label></div>
         <div class="two"><label>Ingreso<input v-model="form.check_in" type="date" required></label><label>Salida<input v-model="form.check_out" type="date" required :min="form.check_in"></label></div>
         <div v-if="form.check_in&&form.check_out&&form.check_out>form.check_in" class="inline-note"><CalendarDays :size="16"/> {{nights(form.check_in,form.check_out)}} noches</div>
@@ -191,19 +292,21 @@ onMounted(()=>guard(init))
           <label style="display:flex;align-items:center;gap:8px;flex-direction:row"><input type="checkbox" style="width:auto;height:auto" v-model="form.initial"> Registrar una seña o el pago total</label>
           <ReceiptFields v-if="form.initial" :form="form" :agreed="form.currency" :due="Number(form.total)" :money="money"/>
         </template></template>
-        <label>Observaciones<textarea v-model="form.notes" rows="3" placeholder="Detalles de la estadía o bloqueo"></textarea></label><div class="dialog-actions"><button type="button" class="btn secondary" @click="close">Cancelar</button><button class="btn primary" :disabled="busy">Guardar</button></div>
+        <label>Observaciones<textarea v-model="form.notes" rows="3" placeholder="Detalles de la estadía o bloqueo"></textarea></label><div class="page-actions"><button type="button" class="btn secondary" @click="close">Cancelar</button><button class="btn primary" :disabled="busy">Guardar</button></div>
       </form>
-      <div v-else-if="modal==='reservation-detail'&&currentReservation" class="detail-body"><div class="detail-title"><div><h3>{{nameOf(currentReservation)}}</h3><p>{{types[currentReservation.type]}}</p></div><span class="status" :class="colorOf(currentReservation)">{{statuses[currentReservation.status]}}</span></div><div class="detail-grid"><div><small>Ingreso</small><b>{{simpleDate(currentReservation.check_in)}}</b></div><div><small>Salida</small><b>{{simpleDate(currentReservation.check_out)}}</b></div><div><small>Noches</small><b>{{nights(currentReservation.check_in,currentReservation.check_out)}}</b></div><div><small>Huéspedes</small><b>{{currentReservation.people}}</b></div></div><p v-if="currentReservation.notes" class="inline-note">{{currentReservation.notes}}</p><template v-if="currentReservation.type==='BOOKING'"><div class="detail-grid payment-summary"><div><small>Total</small><b>{{money(currentReservation.total,currentReservation.currency)}}</b></div><div><small>Cobrado</small><b>{{money(paid(currentReservation.id),currentReservation.currency)}}</b></div><div><small>Saldo</small><b>{{money(currentReservation.total-paid(currentReservation.id),currentReservation.currency)}}</b></div></div>
-        <div class="document-row" v-for="p in paymentList.filter(x=>x.reservation_id===currentReservation!.id)" :key="p.id">
+      <div v-else-if="screen==='reservation-detail'&&currentReservation" class="detail-body"><div class="detail-title"><div><h3>{{nameOf(currentReservation)}}</h3><p>{{types[currentReservation.type]}}</p></div><span class="status" :class="colorOf(currentReservation)">{{statuses[currentReservation.status]}}</span></div><div class="detail-grid"><div><small>Ingreso</small><b>{{simpleDate(currentReservation.check_in)}}</b></div><div><small>Salida</small><b>{{simpleDate(currentReservation.check_out)}}</b></div><div><small>Noches</small><b>{{nights(currentReservation.check_in,currentReservation.check_out)}}</b></div><div><small>Huéspedes</small><b>{{currentReservation.people}}</b></div></div><p v-if="currentReservation.notes" class="inline-note">{{currentReservation.notes}}</p><template v-if="currentReservation.type==='BOOKING'"><div class="detail-grid payment-summary"><div><small>Total</small><b>{{money(currentReservation.total,currentReservation.currency)}}</b></div><div><small>Cobrado</small><b>{{money(paid(currentReservation.id),currentReservation.currency)}}</b></div><div><small>Saldo</small><b>{{money(currentReservation.total-paid(currentReservation.id),currentReservation.currency)}}</b></div></div>
+        <div class="document-row" v-for="p in data.payments.filter(x=>x.reservation_id===currentReservation!.id)" :key="p.id">
           <span>{{simpleDate(p.date)}} · {{p.method}}<small>{{p.notes}}</small></span>
           <b>{{money(p.received_amount??p.amount,p.received_currency||currentReservation.currency)}}</b>
-        </div><div class="actions"><button class="btn secondary" :disabled="currentReservation.status==='CANCELLED'||currentReservation.total<=paid(currentReservation.id)" @click="openPayment(currentReservation.id)"><Plus :size="17"/> Registrar pago</button><button class="btn secondary" v-if="guest(currentReservation.guest_id)" @click="showGuest(guest(currentReservation.guest_id)!)"><Users :size="17"/> Ficha del huésped</button></div><h3>Acompañantes</h3><div v-for="a in data.reservation_guests.filter(x=>x.reservation_id===currentReservation.id)" :key="a.id" class="document-row"><span>{{guest(a.guest_id)?.name}}</span><button class="icon-button" @click="guard(async()=>{await remove('reservation_guests',a.id)})" aria-label="Quitar acompañante"><Trash2 :size="17"/></button></div><div class="actions"><select v-model="form.companion"><option value="">Seleccionar huésped</option><option v-for="g in data.guests.filter(x=>x.id!==currentReservation!.guest_id)" :value="g.id">{{g.name}}</option></select><button class="btn secondary" @click="addCompanion(currentReservation)">Agregar</button></div><h3>Mensajes por WhatsApp</h3><div class="actions wrap"><button class="btn whatsapp" @click="wa(currentReservation,'confirm')"><MessageCircle :size="17"/> Datos de reserva</button><button class="btn whatsapp" @click="wa(currentReservation,'payment')">Recordar saldo</button><button class="btn whatsapp" @click="wa(currentReservation,'checkin')">Coordinar ingreso</button></div></template><div class="dialog-actions"><button v-if="currentReservation.status!=='CANCELLED'" class="btn danger" @click="cancelReservation(currentReservation)">Cancelar estadía</button><button class="btn primary" @click="editReservation(currentReservation)"><Edit3 :size="17"/> Editar</button></div></div>
-      <form v-else-if="modal==='guest'" class="form" @submit.prevent="saveGuest"><label>Nombre y apellido<input v-model="form.name" required></label><label>Teléfono con código internacional<input v-model="form.phone" type="tel" placeholder="+54 9 …"></label><label>Correo electrónico<input v-model="form.email" type="email"></label><label>Observaciones<textarea v-model="form.notes" rows="3"></textarea></label><div class="dialog-actions"><button type="button" class="btn secondary" @click="close">Cancelar</button><button class="btn primary" :disabled="busy">Guardar</button></div></form>
-      <div v-else-if="modal==='guest-detail'&&currentGuest" class="detail-body"><div class="detail-title"><div class="guest-cell"><div class="avatar big">{{currentGuest.name[0]}}</div><div><h3>{{currentGuest.name}}</h3><p>{{currentGuest.phone||'Sin teléfono'}} · {{currentGuest.email||'Sin correo'}}</p></div></div></div><p v-if="currentGuest.notes">{{currentGuest.notes}}</p><h3>Documentos</h3><p class="muted">Cargá únicamente documentación necesaria y autorizada.</p><div v-for="d in data.documents.filter(x=>x.guest_id===currentGuest!.id)" :key="d.id" class="document-row"><FileText :size="20"/><span>{{d.name}}</span><button class="btn secondary" @click="guard(async()=>{await viewDocument(d)})">Ver</button><button class="icon-button" aria-label="Eliminar archivo" @click="removeDoc(d)"><Trash2 :size="18"/></button></div><label class="upload" :class="{disabled:demo||busy}"><ImagePlus :size="25"/><b>{{demo?'Carga deshabilitada en demo':'Subir foto o documento'}}</b><small>{{demo?'Disponible únicamente en la versión privada.':'JPG, PNG, WEBP o PDF · hasta 8 MB'}}</small><input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" :disabled="demo||busy" @change="uploadFile"></label><h3>Estadías</h3><button v-for="r in data.reservations.filter(r=>r.guest_id===currentGuest!.id||data.reservation_guests.some(a=>a.guest_id===currentGuest!.id&&a.reservation_id===r.id))" :key="r.id" class="document-row full" @click="showReservation(r)"><CalendarDays :size="18"/>{{shortRange(r)}}<ChevronRight :size="16"/></button><div class="dialog-actions"><button class="btn primary" @click="openGuest(currentGuest)"><Edit3 :size="17"/> Editar huésped</button></div></div>
-      <form v-else-if="modal==='payment'" class="form" @submit.prevent="savePayment"><label>Reserva<select v-model="form.reservation_id" @change="Object.assign(form,paymentDefaults(paymentReservation?.currency))" required><option value="">Elegir reserva</option><option v-for="r in reservations.filter(r=>r.type==='BOOKING'&&r.status!=='CANCELLED'&&r.total>paid(r.id))" :value="r.id">{{nameOf(r)}} · {{shortRange(r)}} · {{money(r.total-paid(r.id),r.currency)}}</option></select></label><ReceiptFields v-if="paymentReservation" :form="form" :agreed="paymentReservation.currency" :due="Math.round((paymentReservation.total-paid(paymentReservation.id))*100)/100" :money="money"/><div class="dialog-actions"><button class="btn secondary" type="button" @click="close">Cancelar</button><button class="btn primary" :disabled="busy">Registrar pago</button></div></form>
-      <form v-else-if="modal==='expense'" class="form" @submit.prevent="saveExpense"><label>Concepto<input v-model="form.description" required></label><label>Categoría<select v-model="form.category"><option>Limpieza</option><option>Mantenimiento</option><option>Servicios</option><option>Expensas</option><option>Otros</option></select></label><div class="two"><label>Importe<input v-model.number="form.amount" type="number" min=".01" step=".01" required></label><label>Caja de salida<select v-model="form.box"><option v-for="(d,i) in destinations" :key="i" :value="i">{{i===0?'Mercado Pago':'Efectivo'}} · {{d.currency}}</option></select></label></div><label>Fecha<input v-model="form.date" type="date" required></label><label>Observaciones<textarea v-model="form.notes" rows="2"></textarea></label><div class="dialog-actions"><button type="button" class="btn secondary" @click="close">Cancelar</button><button class="btn primary" :disabled="busy">Guardar gasto</button></div></form>
-      <form v-else-if="modal==='property'" class="form" @submit.prevent="saveProperty"><label>Nombre<input v-model="form.name" required></label><label>Ubicación<input v-model="form.location" required></label><div class="dialog-actions"><button class="btn secondary" type="button" @click="close">Cancelar</button><button class="btn primary" :disabled="busy">Guardar</button></div></form>
+        </div><div class="actions"><button class="btn secondary" :disabled="currentReservation.status==='CANCELLED'||currentReservation.total<=paid(currentReservation.id)" @click="openPayment(currentReservation.id)"><Plus :size="17"/> Registrar pago</button><button class="btn secondary" v-if="guest(currentReservation.guest_id)" @click="showGuest(guest(currentReservation.guest_id)!)"><Users :size="17"/> Ficha del huésped</button></div><h3>Acompañantes</h3><div v-for="a in data.reservation_guests.filter(x=>x.reservation_id===currentReservation.id)" :key="a.id" class="document-row"><span>{{guest(a.guest_id)?.name}}</span><button class="icon-button" @click="guard(async()=>{await remove('reservation_guests',a.id)})" aria-label="Quitar acompañante"><Trash2 :size="17"/></button></div><div class="actions"><select v-model="form.companion"><option value="">Seleccionar huésped</option><option v-for="g in data.guests.filter(x=>x.id!==currentReservation!.guest_id)" :value="g.id">{{g.name}}</option></select><button class="btn secondary" @click="addCompanion(currentReservation)">Agregar</button></div><h3>Mensajes por WhatsApp</h3><div class="actions wrap"><button class="btn whatsapp" @click="wa(currentReservation,'confirm')"><MessageCircle :size="17"/> Datos de reserva</button><button class="btn whatsapp" @click="wa(currentReservation,'payment')">Recordar saldo</button><button class="btn whatsapp" @click="wa(currentReservation,'checkin')">Coordinar ingreso</button></div></template><div class="page-actions"><ConfirmAction question="¿Cancelar la reserva y liberar las fechas?" label="Cancelar estadía" :disabled="busy" v-if="currentReservation.status!=='CANCELLED'" class="btn danger" @accept="cancelReservation(currentReservation)">Cancelar estadía</ConfirmAction><button class="btn primary" @click="editReservation(currentReservation)"><Edit3 :size="17"/> Editar</button></div></div>
+      <form v-else-if="screen==='guest'" class="form" @submit.prevent="saveGuest"><label>Nombre y apellido<input v-model="form.name" required></label><label>Teléfono con código internacional<input v-model="form.phone" type="tel" placeholder="+54 9 …"></label><label>Correo electrónico<input v-model="form.email" type="email"></label><label>Observaciones<textarea v-model="form.notes" rows="3"></textarea></label><div class="page-actions"><button type="button" class="btn secondary" @click="close">Cancelar</button><button class="btn primary" :disabled="busy">Guardar</button></div></form>
+      <div v-else-if="screen==='guest-detail'&&currentGuest" class="detail-body"><div class="detail-title"><div class="guest-cell"><div class="avatar big">{{currentGuest.name[0]}}</div><div><h3>{{currentGuest.name}}</h3><p>{{currentGuest.phone||'Sin teléfono'}} · {{currentGuest.email||'Sin correo'}}</p></div></div></div><p v-if="currentGuest.notes">{{currentGuest.notes}}</p><h3>Documentos</h3><p class="muted">Cargá únicamente documentación necesaria y autorizada.</p><div v-for="d in data.documents.filter(x=>x.guest_id===currentGuest!.id)" :key="d.id" class="document-row"><FileText :size="20"/><span>{{d.name}}</span><button class="btn secondary" @click="guard(async()=>{await viewDocument(d)})">Ver</button><ConfirmAction question="¿Eliminar definitivamente el archivo?" class="icon-button" label="Eliminar archivo" :disabled="busy" @accept="removeDoc(d)"><Trash2 :size="18"/></ConfirmAction></div><label class="upload" :class="{disabled:demo||busy}"><ImagePlus :size="25"/><b>{{demo?'Carga deshabilitada en demo':'Subir foto o documento'}}</b><small>{{demo?'Disponible únicamente en la versión privada.':'JPG, PNG, WEBP o PDF · hasta 8 MB'}}</small><input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" :disabled="demo||busy" @change="uploadFile"></label><h3>Estadías</h3><button v-for="r in data.reservations.filter(r=>r.guest_id===currentGuest!.id||data.reservation_guests.some(a=>a.guest_id===currentGuest!.id&&a.reservation_id===r.id))" :key="r.id" class="document-row full" @click="showReservation(r)"><CalendarDays :size="18"/>{{shortRange(r)}}<ChevronRight :size="16"/></button><div class="page-actions"><button class="btn primary" @click="openGuest(currentGuest)"><Edit3 :size="17"/> Editar huésped</button></div></div>
+      <form v-else-if="screen==='payment'" class="form" @submit.prevent="savePayment"><label>Reserva<select v-model="form.reservation_id" @change="Object.assign(form,paymentDefaults(paymentReservation?.currency))" required><option value="">Elegir reserva</option><option v-for="r in data.reservations.filter(r=>(r.property_id===activeProperty?.id||r.id===form.reservation_id)&&r.type==='BOOKING'&&r.status!=='CANCELLED'&&r.total>paid(r.id))" :value="r.id">{{nameOf(r)}} · {{shortRange(r)}} · {{money(r.total-paid(r.id),r.currency)}}</option></select></label><ReceiptFields v-if="paymentReservation" :form="form" :agreed="paymentReservation.currency" :due="Math.round((paymentReservation.total-paid(paymentReservation.id))*100)/100" :money="money"/><div class="page-actions"><button class="btn secondary" type="button" @click="close">Cancelar</button><button class="btn primary" :disabled="busy">Registrar pago</button></div></form>
+      <form v-else-if="screen==='expense'" class="form" @submit.prevent="saveExpense"><label>Concepto<input v-model="form.description" required></label><label>Categoría<select v-model="form.category"><option>Limpieza</option><option>Mantenimiento</option><option>Servicios</option><option>Expensas</option><option>Otros</option></select></label><div class="two"><label>Importe<input v-model.number="form.amount" type="number" min=".01" step=".01" required></label><label>Caja de salida<select v-model="form.box"><option v-for="(d,i) in destinations" :key="i" :value="i">{{i===0?'Mercado Pago':'Efectivo'}} · {{d.currency}}</option></select></label></div><label>Fecha<input v-model="form.date" type="date" required></label><label>Observaciones<textarea v-model="form.notes" rows="2"></textarea></label><div class="page-actions"><button type="button" class="btn secondary" @click="close">Cancelar</button><button class="btn primary" :disabled="busy">Guardar gasto</button></div></form>
+      <form v-else-if="screen==='property'" class="form" @submit.prevent="saveProperty"><label>Nombre<input v-model="form.name" required></label><label>Ubicación<input v-model="form.location" required></label><div class="page-actions"><button class="btn secondary" type="button" @click="close">Cancelar</button><button class="btn primary" :disabled="busy">Guardar</button></div></form>
+      </section>
     </div>
-  </div>
+  </main>
+
 </div>
 </template>
