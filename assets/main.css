@@ -85,3 +85,6 @@
   .day-top .checkin-tick{width:12px}
   .day-top:has(.checkin-tick) .turnover svg{width:9px}
 }
+
+.stay-picker{display:grid;gap:8px;min-width:0;font-size:14px;font-weight:600}
+.stay-picker select{min-width:0;width:100%;padding:10px;border:1px solid var(--border);border-radius:10px;color:var(--ink);background:white}

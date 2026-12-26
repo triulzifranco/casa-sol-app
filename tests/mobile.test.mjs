@@ -1,4 +1,4 @@
-import {createSSRApp,ref,reactive,computed,watch,onBeforeUnmount,onMounted} from 'vue'
+import {createRenderer,nextTick,createSSRApp,ref,reactive,computed,watch,onBeforeUnmount,onMounted} from 'vue'
 import {renderToString} from 'vue/server-renderer'
 import {parse,compileScript} from 'vue/compiler-sfc'
 import {readFileSync,mkdtempSync,rmSync} from 'node:fs'
@@ -25,7 +25,7 @@ for(const name of ['AdminDashboard','ReceiptFields','ConfirmAction','CashFlow','
  bundle(compileScript(descriptor,{id:name,inlineTemplate:true}).content,name)
  components[name]=(await load(name)).default
 }
-for(const [path,expected] of Object.entries({'':'Calendario de reservas','/reservas':'Buscar huésped','/reservas/nueva/2027-02-05':'2027-02-05','/reservas/r2':'Detalle de estadía','/reservas/r2/editar':'Editar registro','/reservas/r2/check-in':'Registro de huéspedes','/huespedes':'Contactos'.toUpperCase(),'/huespedes/nuevo':'Nuevo huésped','/huespedes/g1':'Ficha del huésped','/huespedes/g1/editar':'Editar huésped','/finanzas':'Movimientos','/finanzas/cobro/r2':'Caja de ingreso','/finanzas/gasto':'Caja de salida','/configuracion':'Propiedades','/configuracion/p1/editar':'Casa Sol','/configuracion/nueva':'Ubicación','/reservas/incorrecta':'Registro no encontrado'})){
+for(const [path,expected] of Object.entries({'':'Calendario de reservas','/reservas':'Buscar huésped','/reservas/nueva/2027-02-05':'2027-02-05','/reservas/r2':'Detalle de estadía','/reservas/r2/huesped':'Huéspedes registrados','/reservas/r2/editar':'Editar registro','/reservas/r2/check-in':'Registro de huéspedes','/huespedes':'Contactos'.toUpperCase(),'/huespedes/nuevo':'Nuevo huésped','/huespedes/g1':'Ficha del huésped','/huespedes/g1/editar':'Editar huésped','/finanzas':'Movimientos','/finanzas/cobro/r2':'Caja de ingreso','/finanzas/gasto':'Caja de salida','/configuracion':'Propiedades','/configuracion/p1/editar':'Casa Sol','/configuracion/nueva':'Ubicación','/reservas/incorrecta':'Registro no encontrado'})){
  route.path='/admin'+path
  assert.equal(router.resolve(route.path).name,'admin')
  const app=createSSRApp(components.AdminDashboard)
@@ -59,3 +59,32 @@ assert.equal(checkinLabel({...completed,completed_by:'GUEST'},2),'Check-in compl
 assert.equal(checkinLabel({...completed,completed_by:'ADMIN'},2),'Check-in completado por administración')
 assert.equal(checkinLabel(completed,2),'Check-in completado')
 assert.equal(checkinLabel(completed,3),'Check-in a revisar')
+
+// Montar la ficha sin navegador y comprobar que pide la nómina de la estadía elegida.
+const makeNode=(text='')=>({text,children:[]})
+const renderer=createRenderer({
+  createElement:()=>makeNode(),createText:makeNode,createComment:()=>makeNode(),
+  insert(node,parent){node.parent=parent;parent.children.push(node)},
+  remove(node){node.parent.children=node.parent.children.filter(child=>child!==node)},
+  setText(node,text){node.text=text},setElementText(node,text){node.text=text;node.children=[]},
+  parentNode:node=>node.parent,nextSibling:()=>null,patchProp(){}
+})
+const textOf=node=>node.text+node.children.map(textOf).join(' ')
+const requests=[]
+globalThis.$fetch=async(path,{body})=>{
+  requests.push({path,...body})
+  return {submitted:'2026-12-26',completed_by:'ADMIN',count:2,occupants:[
+    {firstName:'Ana',lastName:'Ejemplo',dni:'11111111'},
+    {firstName:'Leo',lastName:'Prueba',dni:'22222222'}
+  ]}
+}
+const root=makeNode()
+const profile=renderer.createApp(components.GuestCheckin,{profile:true,demo:false,reservation:{id:'r2',people:2,status:'CONFIRMED'}})
+profile.mount(root)
+await nextTick()
+await nextTick()
+assert.deepEqual(requests,[{path:'/api/admin/checkin',id:'r2',action:'details'}])
+for(const value of ['Ana Ejemplo','11111111','Leo Prueba','22222222','Editar datos de huéspedes']){
+  assert.ok(textOf(root).includes(value),value)
+}
+profile.unmount()

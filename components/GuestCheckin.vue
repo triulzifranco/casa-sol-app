@@ -4,7 +4,7 @@ import type {Reservation} from '~/composables/useRental'
 import {checkinLabel,type CheckinSummary,type Occupant} from '~/shared/checkin'
 
 const emit=defineEmits<{manual:[]}>()
-const props=defineProps<{reservation:Reservation,phone?:string,demo:boolean}>()
+const props=defineProps<{reservation:Reservation,phone?:string,demo:boolean,profile?:boolean}>()
 type Checkin=CheckinSummary & {available:boolean,expires:string|null,occupants:Occupant[]|null,token?:string}
 const info=ref<Checkin|null>(null)
 const link=ref('')
@@ -44,16 +44,18 @@ async function copy(){
   try{await navigator.clipboard.writeText(link.value);message.value='Enlace copiado.'}
   catch{message.value='Mantené pulsado el enlace para copiarlo.'}
 }
-onMounted(()=>manage('status'))
-watch(()=>props.reservation,()=>manage('status'))
+const refresh=()=>manage(props.profile?'details':'status')
+onMounted(refresh)
+watch(()=>props.reservation,refresh)
 </script>
 <template>
   <section class="registration">
-    <div class="title"><h3>Check-in de huéspedes</h3>
-      <button v-if="!demo" class="icon-button" :disabled="busy" aria-label="Actualizar registro" @click="manage('status')"><RefreshCw :size="17"/></button>
+    <div class="title"><h3>{{profile?'Huéspedes registrados':'Check-in de huéspedes'}}</h3>
+      <button v-if="!demo" class="icon-button" :disabled="busy" aria-label="Actualizar registro" @click="refresh"><RefreshCw :size="17"/></button>
     </div>
     <p v-if="demo">Los enlaces privados están deshabilitados en la demostración.</p>
-    <button v-else-if="reservation.status!=='CANCELLED'" class="btn primary" :disabled="busy" @click="emit('manual')">
+    <p v-else-if="!info&&busy" role="status">Consultando el registro…</p>
+    <button v-else-if="info&&reservation.status!=='CANCELLED'" class="btn primary" :disabled="busy" @click="emit('manual')">
       {{info?.submitted?'Editar datos de huéspedes':'Cargar huéspedes manualmente'}}
     </button>
     <template v-if="!demo&&info">
@@ -68,7 +70,7 @@ watch(()=>props.reservation,()=>manage('status'))
           <button class="btn secondary" @click="info.occupants=null">Ocultar datos</button>
         </template>
       </template>
-      <template v-if="!info.submitted && info.available && !['CANCELLED','CHECKED_OUT'].includes(reservation.status)">
+      <template v-if="!profile && !info.submitted && info.available && !['CANCELLED','CHECKED_OUT'].includes(reservation.status)">
         <p v-if="info.expires">Enlace activo hasta el {{new Date(info.expires).toLocaleString('es-AR',{dateStyle:'short',timeStyle:'short'})}}. Generar otro anula el anterior.</p>
         <p v-else>El enlace vence en 7 días o al comenzar el día de salida, lo que ocurra primero.</p>
 
@@ -86,7 +88,7 @@ watch(()=>props.reservation,()=>manage('status'))
         </template>
         <button v-if="info.expires" class="btn danger" :disabled="busy" @click="manage('revoke')">Anular enlace</button>
       </template>
-      <p v-else-if="!info.submitted">El enlace para huéspedes ya no está disponible.</p>
+      <p v-else-if="!profile && !info.submitted">El enlace para huéspedes ya no está disponible.</p>
     </template>
     <p v-if="message" role="status">{{message}}</p>
   </section>
