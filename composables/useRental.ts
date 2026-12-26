@@ -1,4 +1,3 @@
-import {createClient, type SupabaseClient} from '@supabase/supabase-js'
 export type Guest={id:string,name:string,phone:string,email:string,notes:string}
 export type Property={id:string,name:string,location:string}
 export type Reservation={id:string,property_id:string,guest_id:string|null,check_in:string,check_out:string,type:string,status:string,people:number,total:number,currency:string,notes:string}
@@ -23,41 +22,67 @@ reservations:[
 payments:[{id:'pa1',reservation_id:'r1',amount:480000,date:monthDate(3),method:'Transferencia',notes:''},{id:'pa2',reservation_id:'r2',amount:200000,date:monthDate(10),method:'Transferencia',notes:''}],
 documents:[],expenses:[{id:'e1',property_id:'p1',date:monthDate(8),description:'Limpieza del departamento',amount:35000,currency:'ARS',category:'Limpieza'}],reservation_guests:[]
 }
-let client:SupabaseClient|null=null
 export function useRental(){
- const config=useRuntimeConfig();const demo=!config.public.supabaseUrl||!config.public.supabaseKey
- if(!demo&&!client)client=createClient(String(config.public.supabaseUrl),String(config.public.supabaseKey))
- const db=client
+ const demo=String(useRuntimeConfig().public.demo)==='true'
  const data=reactive<{properties:Property[],guests:Guest[],reservations:Reservation[],payments:Payment[],documents:DocumentRecord[],expenses:Expense[],reservation_guests:{id:string,reservation_id:string,guest_id:string}[]}>(demo?JSON.parse(JSON.stringify(seed)):{properties:[],guests:[],reservations:[],payments:[],documents:[],expenses:[],reservation_guests:[]})
- const user=ref<any>(null),ready=ref(demo)
- const err=(e:any)=>{if(e)throw new Error(e.code==='23P01'?'Las fechas se superponen con otra reserva activa.':e.message||String(e))}
- const refresh=async()=>{
-  if(!db||!user.value)return
-  const tables=Object.keys(data) as (keyof typeof data)[]
-  const results=await Promise.all(tables.map(t=>db.from(t).select('*')))
-  results.forEach((r,i)=>{err(r.error);(data as any)[tables[i]]=r.data||[]})
+
+ const user=ref<{id:string,email:string}|null>(null),ready=ref(demo)
+ const clear=()=>{
+   user.value=null
+   for(const key of Object.keys(data)) (data as any)[key]=[]
  }
- const init=async()=>{if(!db)return;try{const {data:s,error}=await db.auth.getSession();err(error);user.value=s.session?.user||null;if(user.value)await refresh()}finally{ready.value=true}}
- const login=async(email:string,password:string)=>{if(!db)return;const r=await db.auth.signInWithPassword({email,password});err(r.error);user.value=r.data.user;await refresh()}
- const logout=async()=>{if(db){await db.auth.signOut();user.value=null;for(const k of Object.keys(data))(data as any)[k]=[]}}
+ async function api(path:string,body?:object):Promise<any>{
+   try{
+     return await $fetch('/api/'+path,{method:body?'POST':'GET',body,headers:{'x-casa-sol':'1'},retry:0})
+   }catch(e:any){
+     if(e.status===401) clear()
+     throw new Error(e.data?.message || 'No se pudo contactar al servidor.')
+   }
+ }
+ const refresh=async()=>{
+   if(!demo && user.value) Object.assign(data,await api('admin'))
+ }
+ const init=async()=>{
+   if(demo)return
+   try{user.value=(await api('auth/session')).user;await refresh()}finally{ready.value=true}
+ }
+ const login=async(email:string,password:string)=>{
+   user.value=await api('auth/login',{email,password})
+   await refresh()
+ }
+ const logout=async()=>{await api('auth/logout',{});clear()}
  const save=async(table:keyof typeof data,record:any)=>{
    const row={...record,id:record.id||crypto.randomUUID()}
-   if(db){const r=await db.from(table).upsert(row).select().single();err(r.error);await refresh();return r.data}
-   const rows=(data as any)[table];const ix=rows.findIndex((r:any)=>r.id===row.id);if(ix>=0)rows[ix]=row;else rows.push(row);return row
+   if(!demo){
+     const result=await api('admin',{action:'save',table,record:row})
+     await refresh()
+     return result
+   }
+   const rows=(data as any)[table]
+   const ix=rows.findIndex((r:any)=>r.id===row.id)
+   if(ix>=0)rows[ix]=row
+   else rows.push(row)
+   return row
  }
  const remove=async(table:keyof typeof data,id:string)=>{
-  if(db){const r=await db.from(table).delete().eq('id',id);err(r.error);await refresh()}
-  else{(data as any)[table]=(data as any)[table].filter((x:any)=>x.id!==id)}
+   if(!demo){await api('admin',{action:'remove',table,record:{id}});await refresh()}
+   else (data as any)[table]=(data as any)[table].filter((x:any)=>x.id!==id)
  }
  const upload=async(guest_id:string,file:File)=>{
-  if(demo)throw new Error('La carga de documentos reales está deshabilitada en la demostración.')
-  if(!db||!user.value)throw new Error('Iniciá sesión')
-  if(!['image/jpeg','image/png','image/webp','application/pdf'].includes(file.type)||file.size>8*1024*1024)throw new Error('Usá JPG, PNG, WEBP o PDF de hasta 8 MB.')
-  const id=crypto.randomUUID(),path=user.value.id+'/'+guest_id+'/'+id
-  const up=await db.storage.from('guest-documents').upload(path,file,{contentType:file.type});err(up.error)
-  try{return await save('documents',{id,guest_id,path,name:file.type==='application/pdf'?'Documento PDF':'Imagen de documento'})}catch(e){await db.storage.from('guest-documents').remove([path]);throw e}
+   if(demo)throw new Error('La carga de archivos está deshabilitada en la demostración.')
+   if(!['image/jpeg','image/png','image/webp','application/pdf'].includes(file.type)||file.size>8*1024*1024)
+     throw new Error('Usá JPG, PNG, WEBP o PDF de hasta 8 MB.')
+   const {id,url}=await api('documents',{action:'upload',guest_id})
+   const response=await fetch(url,{method:'PUT',body:file,headers:{'Content-Type':file.type}})
+   if(!response.ok)throw new Error('No se pudo subir el documento.')
+   await api('documents',{action:'complete',guest_id,id})
+   await refresh()
  }
- const viewDocument=async(doc:DocumentRecord)=>{if(!db)return;const r=await db.storage.from('guest-documents').createSignedUrl(doc.path,60);err(r.error);window.location.assign(r.data!.signedUrl)}
- const deleteDocument=async(doc:DocumentRecord)=>{if(db){const r=await db.storage.from('guest-documents').remove([doc.path]);err(r.error)}await remove('documents',doc.id)}
+ const viewDocument=async(doc:DocumentRecord)=>{
+   if(!demo) window.location.assign((await api('documents',{action:'view',id:doc.id})).url)
+ }
+ const deleteDocument=async(doc:DocumentRecord)=>{
+   if(!demo){await api('documents',{action:'delete',id:doc.id});await refresh()}
+ }
  return {data,demo,user,ready,init,login,logout,save,remove,upload,viewDocument,deleteDocument}
 }
