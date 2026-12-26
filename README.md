@@ -9,16 +9,30 @@ Requisito: Node.js 24 LTS (la versión indicada en `.nvmrc`) y npm.
 npm ci
 npm run dev
 ```
-Sin variables de Supabase se activa el modo demostración.
+Para usar la demostración sin datos reales, definir NUXT_PUBLIC_DEMO=true. Por defecto el panel requiere sesión de Nitro.
 
-## Activar datos reales
-1. Crear un proyecto privado en Supabase. Aplicar `supabase/migrations/001_initial.sql` en una base nueva a través de SQL Editor/supabase CLI.
-2. Desactivar el registro público en Authentication y crear manualmente un usuario administrador; habilitar MFA según corresponda. No compartir credenciales.
-3. Copiar `.env.example` a `.env`. Completar la URL del proyecto y la **publishable key** (no usar service_role ni claves secretas). Las reglas Row Level Security limitan el acceso al propietario autenticado. Probar las políticas con dos usuarios antes de cargar datos personales.
-4. Ejecutar `npm run dev` e iniciar sesión. Crear la primera propiedad en Configuración.
-5. Para Netlify, importar el repositorio y configurar las dos variables de entorno en el panel de Netlify. El archivo `netlify.toml` fija Node 24 y compila el sitio estático con `npm run generate`, publicando `.output/public`. Como esta versión usa Supabase desde el navegador y no tiene endpoints Nitro propios, no necesita un servidor Node dedicado. La URL y la publishable key se incorporan durante la compilación; volver a desplegar cuando cambien. Comprobar navegación, login y acceso a datos en la URL desplegada. Si luego agregás endpoints Nitro, habrá que adaptar la configuración de hosting.
-6. Validar políticas de archivos, backups y borrado antes de almacenar DNI reales; informar al huésped sobre finalidad, plazo de conservación y derechos, y almacenar solamente documentación necesaria.
-   
+## Administración desde Nitro
+
+Las dos cuentas comparten las siete tablas. El navegador usa /api/auth y /api/admin. La cookie HttpOnly contiene un identificador aleatorio y vence a los siete días. PostgreSQL guarda su resumen SHA-256 y permite revocarlo. El cierre de sesión revoca la sesión actual. Ocho intentos fallidos bloquean el acceso a esa cuenta durante el resto de la ventana de 15 minutos.
+
+## Migración de Casa Sol
+
+1. La instancia existente ya tiene 001 y 002. Ejecutar 003_nitro.sql una vez desde el editor SQL de Supabase. Copia los UUID y hashes bcrypt de las dos cuentas confirmadas dentro de PostgreSQL. No vuelve a consultar auth.users durante el uso de la aplicación. En otra instancia, adaptar los dos UUID en 002 y 003 a las cuentas de origen antes de ejecutar las migraciones.
+2. Configurar NUXT_SUPABASE_URL y NUXT_SUPABASE_SECRET_KEY en .env y en las variables de Functions de Netlify. El servidor también acepta la URL anterior NUXT_PUBLIC_SUPABASE_URL. La clave secreta nunca lleva prefijo PUBLIC. El cliente nuevo no usa NUXT_PUBLIC_SUPABASE_KEY.
+3. Ejecutar npm run dev y probar ambas cuentas. Para Netlify usar npm run build y dist, como en netlify.toml. Se necesita la función de Nitro. Una exportación estática no incluye la API.
+4. Antes del cambio definitivo, comprobar los dos accesos en el despliegue nuevo, lectura y edición compartidas, carga y lectura de documentos, y cierre de sesión. Ejecutar 004_nitro_only.sql con una sesión vigente. Esto corta el acceso de la versión anterior a tablas y archivos. Las cuentas antiguas de Supabase Auth quedan sin permisos sobre Casa Sol. No se borran las cuentas ni los archivos.
+5. Para desactivar una cuenta propia, actualizar active en casa_sol.admins y eliminar sus sesiones de casa_sol.sessions dentro de la misma transacción. Los cambios de contraseña en Supabase Auth ya no afectan al panel.
+
+## Prueba del backend en PowerShell
+
+```powershell
+$env:NITRO_PRESET = 'netlify'
+npm run build
+node --test tests/nitro.test.mjs
+```
+
+Las pruebas invocan la función compilada con un servicio simulado. No usan el proyecto de producción.
+
 No exponer las tablas ni el bucket a visitantes anónimos. La ruta /portal expresa una etapa futura; no permite consultar ni modificar información. Se recomienda un endpoint independiente que entregue solamente intervalos ocupados y tokens de check-in de un solo uso con vencimiento. Nunca publicar nombres, documentos o datos de contacto.
 
 ## Reglas
@@ -48,12 +62,12 @@ git remote add origin https://github.com/TU_USUARIO/casa-sol.git
 git push -u origin main
 ```
 
-El paquete contiene el código fuente y la migración SQL. No incluye credenciales,
+El paquete contiene el código fuente y las migraciones SQL. No incluye credenciales,
 `node_modules`, archivos compilados, metadatos de ChatGPT Sites ni el historial Git.
 No subir el archivo `.env`. Usar las variables del panel de Netlify para el despliegue.
 
 ### Validaciones antes de producción
-La autenticación, las políticas RLS y el bucket privado todavía deben probarse contra
+El login de Nitro, los permisos y el bucket privado todavía deben probarse contra
 un proyecto Supabase real. No ingresar datos de huéspedes ni fotografías de DNI
-hasta validar el aislamiento por usuario y el proceso de eliminación de documentación.
+hasta validar el acceso compartido, el bloqueo de terceros y el proceso de eliminación de documentación.
 La vista `/portal` no consulta disponibilidad real ni recibe solicitudes.
