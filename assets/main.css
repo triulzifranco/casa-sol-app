@@ -75,3 +75,13 @@
   .mobile-list tr:has(.confirm-inline) td:last-child{grid-column:1/-1;position:static}
   .inner-page .document-row>span{min-width:0}
 }
+
+.checkin-tick{flex:none;color:#246548}
+.mobile-list .checkin-label{white-space:normal;color:#915425;font-weight:550}
+.mobile-list .checkin-label.registered{color:#246548}
+@media(max-width:730px){
+  .day-top:has(.checkin-tick){gap:0;padding-inline:1px}
+  .day-top:has(.checkin-tick) .add-day{display:none}
+  .day-top .checkin-tick{width:12px}
+  .day-top:has(.checkin-tick) .turnover svg{width:9px}
+}

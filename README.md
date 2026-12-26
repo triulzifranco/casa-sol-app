@@ -77,3 +77,20 @@ La vista `/portal` no consulta disponibilidad real ni recibe solicitudes.
 Aplicar una vez `005_payment_receipts.sql` después de 004 y antes de desplegar el código nuevo. La función record_payment registra en una transacción el ingreso y, cuando corresponde, la nueva reserva y el huésped.
 
 En Finanzas, cada caja empieza en cero y suma todos los movimientos registrados de la propiedad seleccionada. Los gastos restan de la caja elegida y pueden dejarla en negativo. Las señas y pagos se cuentan una sola vez. Si cambia la moneda, indicar el equivalente acordado en la moneda de la reserva. No se consulta una cotización externa. Los movimientos históricos sin caja identificable se listan como «Sin caja».
+
+## Arquitectura para los cambios nuevos
+
+Implementar la lógica de negocio y los controles de aplicación en el servidor Nitro. Supabase se usa para almacenar datos y archivos. Mantener las migraciones nuevas libres de procedimientos, funciones de negocio y triggers. Las migraciones históricas 001 a 005 tienen dependencias previas de autenticación, pagos y validaciones de reservas que siguen en uso.
+
+## Check-in por WhatsApp o carga administrativa
+
+La migración de almacenamiento es `supabase/migrations/009_checkin_storage.sql`. Requiere la versión 005. Los borradores 006, 007 y 008 fueron retirados. No ejecutarlos.
+
+- Para una instalación con 001 a 005, ejecutar solo 009 y desplegar Nitro.
+- Si ya se ejecutó algún borrador del 006 al 008, aplicar 009, desplegar la versión nueva y ejecutar una sola vez `supabase/legacy/import_checkins_after_009.sql` sin altas concurrentes durante el cambio. El script traspasa los datos anteriores, conserva la tabla privada como respaldo y retira las funciones y el trigger de check-in. No utilizar este script si no existe la tabla anterior. Evitar usar el servidor anterior con los nuevos campos cargados porque su consulta de reservas pide todas las columnas.
+
+En la reserva, elegir Enviar check-in por WhatsApp o generar un enlace para copiar. Si el huésped no completa el formulario, cualquier administrador puede usar Cargar huéspedes manualmente. Las dos vías usan los mismos campos de la reserva y requieren nombre, apellido y DNI de 7 u 8 dígitos por persona. No requieren fotos. La cantidad incluye al titular.
+
+Nitro genera y comprueba los enlaces, valida la reserva y la nómina, y controla el vencimiento a los siete días o al inicio del día de salida en Argentina. El enlace es privado y no acredita identidad. Generar otro anula el anterior. Los cambios de titular, propiedad, fechas, tipo o cantidad y las cancelaciones o finalizaciones invalidan enlaces activos.
+
+Una vez completado el registro, el enlace vigente solo confirma la recepción. El huésped nunca recibe la nómina. Solo un administrador puede corregirla. La escritura condicional evita sobrescribir un envío concurrente. El origen de la primera carga se conserva tras las ediciones y el check-in no cambia el estado de la reserva. Si el cupo cambia, revisar los datos desde la ficha. El vencimiento del enlace no elimina los datos recibidos.
