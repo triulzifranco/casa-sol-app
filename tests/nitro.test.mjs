@@ -21,6 +21,11 @@ globalThis.fetch=async(url,opts)=>{
       assert.equal(args.p_digest,digest)
       digest=null
       return Response.json(null)
+    case '/rest/v1/rpc/record_payment':
+      assert.equal(args.p_admin,user.id)
+      assert.equal(args.p_booking.total,500)
+      return Response.json(args.p_payment)
+    case '/rest/v1/expenses':
     case '/rest/v1/properties':
       if(opts.method==='POST')return Response.json(args)
   }
@@ -55,4 +60,25 @@ test('Inicio, cookie, permisos, consulta y revocación',async()=>{
   assert.deepEqual(await saved.json(),{name:'Test',id:user.id,owner_id:user.id})
   assert.equal((await call('auth/logout',{},cookie)).status,200)
   assert.equal((await call('admin',null,cookie)).status,401)
+})
+
+test('Cobro inicial en otra moneda y caja de gastos',async()=>{
+  const payment={id:user.id,reservation_id:user.id,amount:100,agreed_currency:'USD',
+    received_amount:140000,received_currency:'ARS',method:'Transferencia a Mercado Pago',date:'2026-12-26'}
+  const booking={id:user.id,type:'BOOKING',currency:'USD',total:500}
+  assert.equal((await call('payments',{payment,booking})).status,401)
+  const login=await call('auth/login',{email:user.email,password:'fixture'})
+  const cookie=login.headers.get('set-cookie').split(';')[0]
+  const res=await call('payments',{payment,booking},cookie)
+  assert.equal(res.status,200)
+  assert.deepEqual(await res.json(),payment)
+  for(const change of [{amount:501},{received_currency:'USD'},{amount:0},{method:'Otro'},
+    {amount:1.001},{method:'Efectivo',received_currency:'USD',received_amount:90}]){
+    assert.equal((await call('payments',{payment:{...payment,...change},booking},cookie)).status,400)
+  }
+  assert.equal((await call('admin',{action:'save',table:'payments',record:payment},cookie)).status,400)
+  const expense={action:'save',table:'expenses',record:{id:user.id,amount:25,notes:'Limpieza',cash_account:'Mercado Pago',currency:'USD'}}
+  assert.equal((await call('admin',expense,cookie)).status,400)
+  expense.record.cash_account='Efectivo'
+  assert.deepEqual(await (await call('admin',expense,cookie)).json(),{...expense.record,owner_id:user.id})
 })

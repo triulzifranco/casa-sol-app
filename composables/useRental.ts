@@ -1,9 +1,9 @@
 export type Guest={id:string,name:string,phone:string,email:string,notes:string}
 export type Property={id:string,name:string,location:string}
 export type Reservation={id:string,property_id:string,guest_id:string|null,check_in:string,check_out:string,type:string,status:string,people:number,total:number,currency:string,notes:string}
-export type Payment={id:string,reservation_id:string,amount:number,date:string,method:string,notes:string}
+export type Payment={id:string,reservation_id:string,amount:number,date:string,method:string,notes:string,received_amount?:number,received_currency?:string}
 export type DocumentRecord={id:string,guest_id:string,path:string,name:string,created_at:string}
-export type Expense={id:string,property_id:string,date:string,description:string,amount:number,currency:string,category:string}
+export type Expense={id:string,property_id:string,date:string,description:string,amount:number,currency:string,category:string,cash_account?:string,notes?:string}
 export const dateKey=(d:Date)=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')
 export const parseDate=(d:string)=>new Date(d+'T12:00:00')
 export const addDays=(d:Date,n:number)=>{const t=new Date(d);t.setDate(t.getDate()+n);return t}
@@ -68,6 +68,19 @@ export function useRental(){
    if(!demo){await api('admin',{action:'remove',table,record:{id}});await refresh()}
    else (data as any)[table]=(data as any)[table].filter((x:any)=>x.id!==id)
  }
+ const recordPayment=async(payment:Payment,booking?:any)=>{
+   if(!demo){
+     await api('payments',{payment,booking})
+     await refresh()
+     return
+   }
+   if(booking){
+     const {guest_name,guest_phone,...row}=booking
+     if(!row.guest_id)row.guest_id=(await save('guests',{name:guest_name,phone:guest_phone,email:'',notes:''})).id
+     await save('reservations',row)
+   }
+   await save('payments',payment)
+ }
  const upload=async(guest_id:string,file:File)=>{
    if(demo)throw new Error('La carga de archivos está deshabilitada en la demostración.')
    if(!['image/jpeg','image/png','image/webp','application/pdf'].includes(file.type)||file.size>8*1024*1024)
@@ -84,5 +97,5 @@ export function useRental(){
  const deleteDocument=async(doc:DocumentRecord)=>{
    if(!demo){await api('documents',{action:'delete',id:doc.id});await refresh()}
  }
- return {data,demo,user,ready,init,login,logout,save,remove,upload,viewDocument,deleteDocument}
+ return {data,demo,user,ready,init,login,logout,save,recordPayment,remove,upload,viewDocument,deleteDocument}
 }

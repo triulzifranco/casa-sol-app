@@ -37,7 +37,7 @@ No exponer las tablas ni el bucket a visitantes anónimos. La ruta /portal expre
 
 ## Reglas
 - Una sola tabla reservations con tipo BOOKING, OWNER_USE, MAINTENANCE, BLOCKED, y estado independiente. Intervalos [ingreso,salida), de forma que se admite salida e ingreso el mismo día. Pending ocupa disponibilidad hasta cancelación. La exclusión GiST de PostgreSQL evita solapamientos incluso ante concurrencia.
-- Las reservas no se eliminan: se cancelan y liberan disponibilidad. Los pagos quedan registrados como movimientos, se pueden eliminar manualmente. El saldo deriva de pagos, incluso cancelaciones conservan historial. Importes separados ARS/USD, sin conversión.
+- Las reservas no se eliminan: se cancelan y liberan disponibilidad. Los pagos quedan registrados como movimientos, se pueden eliminar manualmente. El saldo deriva de pagos, incluso cancelaciones conservan historial. Los saldos de reserva se expresan en la moneda pactada.
 - Los indicadores mensuales muestran ocupación confirmada/finalizada (no incluyen pendientes ni uso propio), reservas que se solapan con el mes, cobros por fecha de pago y saldo global no cancelado.
 - Para los DNI, bucket guest-documents privado y enlaces firmados por 60 segundos. En demo se deshabilita carga.
 - WhatsApp semiautomático abre un enlace con texto prearmado; exige teléfono internacional y envío manual.
@@ -71,3 +71,9 @@ El login de Nitro, los permisos y el bucket privado todavía deben probarse cont
 un proyecto Supabase real. No ingresar datos de huéspedes ni fotografías de DNI
 hasta validar el acceso compartido, el bloqueo de terceros y el proceso de eliminación de documentación.
 La vista `/portal` no consulta disponibilidad real ni recibe solicitudes.
+
+## Cobros y cajas
+
+Aplicar una vez `005_payment_receipts.sql` después de 004 y antes de desplegar el código nuevo. La función record_payment registra en una transacción el ingreso y, cuando corresponde, la nueva reserva y el huésped.
+
+En Finanzas, cada caja empieza en cero y suma todos los movimientos registrados de la propiedad seleccionada. Los gastos restan de la caja elegida y pueden dejarla en negativo. Las señas y pagos se cuentan una sola vez. Si cambia la moneda, indicar el equivalente acordado en la moneda de la reserva. No se consulta una cotización externa. Los movimientos históricos sin caja identificable se listan como «Sin caja».
