@@ -34,5 +34,8 @@ for(const [path,expected] of Object.entries({'':'Calendario de reservas','/reser
  const html=await renderToString(app)
  assert.ok(html.includes(expected),path+': '+expected)
  assert.ok(!html.includes('role="dialog"'))
+ assert.match(html,/aria-expanded="false" aria-controls="admin-menu" aria-label="Abrir menú"/)
+ assert.match(html,/<nav[^>]*id="admin-menu"[^>]*display:none/)
+ assert.ok(!html.includes('mobile-tabs'))
  console.log(route.path,'OK')
 }

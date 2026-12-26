@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {CalendarDays,LayoutDashboard,Users,Wallet,Settings,MapPin,ChevronLeft,ChevronRight,Plus,ArrowUpRight,CheckCircle2,Clock,LogIn,LogOut,X,Search,CalendarCheck,CalendarRange,Home,Wrench,LockKeyhole,MessageCircle,FileText,Trash2,Edit3,Receipt,ExternalLink,ImagePlus,AlertCircle,PanelLeftClose,Filter,MoreHorizontal,Info,Sun} from 'lucide-vue-next'
+import {CalendarDays,LayoutDashboard,Users,Wallet,Settings,MapPin,ChevronLeft,ChevronRight,Plus,ArrowUpRight,CheckCircle2,Clock,LogIn,LogOut,Menu,X,Search,CalendarCheck,CalendarRange,Home,Wrench,LockKeyhole,MessageCircle,FileText,Trash2,Edit3,Receipt,ExternalLink,ImagePlus,AlertCircle,PanelLeftClose,Filter,MoreHorizontal,Info,Sun} from 'lucide-vue-next'
 import {destinations,validReceipt} from '~/shared/receipts'
 import {dateKey,parseDate,addDays,nights,type Reservation,type Guest} from '~/composables/useRental'
 const {data,demo,user,ready,init,login,logout,save,recordPayment,remove,upload,viewDocument,deleteDocument}=useRental()
@@ -60,6 +60,13 @@ const expensesList=computed(()=>data.expenses.filter(e=>e.property_id===activePr
 const currentReservation=computed(()=>data.reservations.find(r=>r.id===selected.value))
 const currentGuest=computed(()=>data.guests.find(g=>g.id===selected.value))
 const paymentReservation=computed(()=>data.reservations.find(r=>r.id===form.reservation_id))
+const menuOpen=ref(false)
+const menuButton=ref<HTMLButtonElement|null>(null)
+const dismissMenu=()=>{
+ if(!menuOpen.value)return
+ menuOpen.value=false
+ menuButton.value?.focus()
+}
 const switchTab=(t:string)=>router.push(base(sections[nav.findIndex(n=>n.name===t)]))
 const move=(n:number)=>period.value=new Date(period.value.getFullYear(),period.value.getMonth()+n,1,12)
 const display=(name:string,fields:any={})=>{
@@ -168,7 +175,7 @@ const initialize=async(fn:()=>Promise<void>)=>{
  loaded.value=true
 }
 onMounted(()=>{if(!demo)guard(()=>initialize(init))})
-watch(user,u=>{if(!u){loaded.value=false;display('');query.value='';searchByTab.clear()}})
+watch(user,u=>{if(!u){menuOpen.value=false;loaded.value=false;display('');query.value='';searchByTab.clear()}})
 
 function resolveScreen(){
  if(!loaded.value||(!demo&&!user.value))return
@@ -210,6 +217,7 @@ function resolveScreen(){
 }
 watch([()=>route.path,loaded],resolveScreen,{immediate:true})
 watch(()=>route.path,async()=>{
+ menuOpen.value=false
  await nextTick()
  document.querySelector<HTMLElement>('.inner-head h1, .main-content .page-heading h1')?.focus({preventScroll:true})
 })
@@ -227,14 +235,31 @@ useHead({title:()=>tab.value+' · Casa Sol'})
     <nav><button v-for="n in nav" :key="n.name" :class="{active:tab===n.name}" @click="switchTab(n.name)"><component :is="n.icon" :size="19" stroke-width="1.8"/><span>{{n.name}}</span><span v-if="tab===n.name" class="nav-dot"></span></button></nav>
     <div class="sidebar-bottom"><NuxtLink to="/portal" class="portal-link"><div class="portal-icon"><ExternalLink :size="19"/></div><div><b>Portal de huéspedes</b><span>Vista previa</span></div></NuxtLink><div class="profile"><div class="avatar">{{demo?'F':user?.email?.[0]?.toUpperCase()||'A'}}</div><div><b>Administrador</b><small>{{demo?'Modo demostración':user?.email}}</small></div><button v-if="!demo" class="icon-button" aria-label="Cerrar sesión" @click="guard(logout)"><LogOut :size="18"/></button></div></div>
   </aside>
-  <nav class="mobile-tabs" v-if="!screen" aria-label="Secciones">
-    <button v-for="(n,i) in nav" :key="n.name" :aria-current="tab===n.name?'page':undefined" @click="switchTab(n.name)">
-      <component :is="n.icon" :size="21"/>{{i===4?'Ajustes':n.name}}
-    </button>
-  </nav>
-  <main class="main">
-    <header class="topbar" v-if="!screen"><div class="crumb"><select v-if="data.properties.length>1" class="mobile-property" v-model="property" aria-label="Propiedad"><option v-for="p in data.properties" :key="p.id" :value="p.id">{{p.name}}</option></select><strong v-else class="mobile-property">{{activeProperty?.name||"Casa Sol"}}</strong><span><MapPin :size="15"/> Valeria del Mar</span><span class="slash">/</span><b>{{tab}}</b></div><div class="top-actions"><span class="private-label"><LockKeyhole :size="14"/> Privado</span><button class="btn primary top-new" @click="newReservation()"><Plus :size="19"/> Nueva reserva</button></div></header>
-    <div class="main-content">
+  <main class="main" @keydown.esc="dismissMenu">
+    <header class="mobile-header">
+      <div class="mobile-bar">
+        <button ref="menuButton" type="button" class="menu-toggle" :aria-expanded="menuOpen"
+          aria-controls="admin-menu" :aria-label="menuOpen?'Cerrar menú':'Abrir menú'" @click="menuOpen=!menuOpen">
+          <X v-if="menuOpen" :size="23"/><Menu v-else :size="23"/>
+        </button>
+        <select v-if="!screen&&data.properties.length>1" v-model="property" aria-label="Propiedad" @change="menuOpen=false">
+          <option v-for="p in data.properties" :key="p.id" :value="p.id">{{p.name}}</option>
+        </select>
+        <strong v-else>{{screen?tab:activeProperty?.name||'Casa Sol'}}</strong>
+        <button v-if="screen" class="back-link" @click="close"><ChevronLeft :size="19"/> Volver</button>
+        <button v-else class="btn primary top-new" @click="newReservation()"><Plus :size="17"/> Nueva reserva</button>
+      </div>
+      <nav v-show="menuOpen" id="admin-menu" aria-label="Secciones">
+        <button v-for="n in nav" :key="n.name" :aria-current="tab===n.name?'page':undefined"
+          @click="dismissMenu();switchTab(n.name)">
+          <component :is="n.icon" :size="20"/>{{n.name}}<ChevronRight :size="17"/>
+        </button>
+        <NuxtLink to="/portal"><ExternalLink :size="20"/> Portal de huéspedes</NuxtLink>
+        <button v-if="!demo" :disabled="busy" @click="dismissMenu();guard(logout)"><LogOut :size="20"/> Cerrar sesión</button>
+      </nav>
+    </header>
+    <header class="topbar" v-if="!screen"><div class="crumb"><span><MapPin :size="15"/> Valeria del Mar</span><span class="slash">/</span><b>{{tab}}</b></div><div class="top-actions"><span class="private-label"><LockKeyhole :size="14"/> Privado</span><button class="btn primary top-new" @click="newReservation()"><Plus :size="19"/> Nueva reserva</button></div></header>
+    <div class="main-content" @click.capture="menuOpen=false">
       <div class="demo-banner" v-if="demo"><Info :size="17"/><span><b>Modo demostración.</b> Datos ficticios, cambios temporales. No cargues datos ni documentos reales.</span></div>
       <div v-if="notice" class="toast"><CheckCircle2 :size="20"/>{{notice}}<button class="icon-button" @click="notice=''"><X :size="16"/></button></div>
       <template v-if="!screen">
@@ -271,8 +296,7 @@ useHead({title:()=>tab.value+' · Casa Sol'})
         <CashFlow :busy="busy" :payments="paymentList" :expenses="expensesList" :reservations="reservations" :name-of="nameOf" :money="money" :simple-date="simpleDate" @remove="deleteMovement"/>
         <div class="inline-note">Pendiente de cobro · {{money(balance,currency)}} <select v-model="currency" aria-label="Moneda del saldo"><option>ARS</option><option>USD</option></select></div>
       </section>
-      <section v-else><div class="page-heading"><div><p class="eyebrow">TU ALOJAMIENTO</p><h1 tabindex="-1">Configuración</h1><p class="subtitle">Gestioná las propiedades que administrás.</p></div><button class="btn primary" @click="openProperty()"><Plus :size="18"/> Nueva propiedad</button></div><div class="panel"><div class="panel-head"><h2>Propiedades</h2></div><div v-for="p in data.properties" :key="p.id" class="property-row"><div class="property-icon"><Home :size="24"/></div><div><b>{{p.name}}</b><small>{{p.location}}</small></div><button class="btn secondary" @click="openProperty(p)"><Edit3 :size="17"/> Editar</button></div><div v-if="!data.properties.length" class="empty">Creá tu primera propiedad para comenzar.</div></div><div class="panel settings-card"><LockKeyhole :size="24"/><div><h2>Acceso y documentación</h2><p>{{demo?'La carga de documentos está deshabilitada durante la demostración. Iniciá sesión en la versión privada para cargar documentos.':'Los documentos se guardan en un bucket privado, con enlaces temporales de acceso.'}}</p></div></div><div class="mobile-account panel"><NuxtLink to="/portal">Portal de huéspedes</NuxtLink>
-        <button class="btn secondary" v-if="!demo" @click="guard(logout)"><LogOut :size="18"/> Cerrar sesión</button></div></section>
+      <section v-else><div class="page-heading"><div><p class="eyebrow">TU ALOJAMIENTO</p><h1 tabindex="-1">Configuración</h1><p class="subtitle">Gestioná las propiedades que administrás.</p></div><button class="btn primary" @click="openProperty()"><Plus :size="18"/> Nueva propiedad</button></div><div class="panel"><div class="panel-head"><h2>Propiedades</h2></div><div v-for="p in data.properties" :key="p.id" class="property-row"><div class="property-icon"><Home :size="24"/></div><div><b>{{p.name}}</b><small>{{p.location}}</small></div><button class="btn secondary" @click="openProperty(p)"><Edit3 :size="17"/> Editar</button></div><div v-if="!data.properties.length" class="empty">Creá tu primera propiedad para comenzar.</div></div><div class="panel settings-card"><LockKeyhole :size="24"/><div><h2>Acceso y documentación</h2><p>{{demo?'La carga de documentos está deshabilitada durante la demostración. Iniciá sesión en la versión privada para cargar documentos.':'Los documentos se guardan en un bucket privado, con enlaces temporales de acceso.'}}</p></div></div></section>
 
 
 
