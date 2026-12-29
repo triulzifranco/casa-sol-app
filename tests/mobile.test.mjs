@@ -20,12 +20,12 @@ function bundle(source,name){
 bundle(readFileSync('composables/useRental.ts','utf8'),'rental')
 globalThis.useRental=(await load('rental')).useRental
 const components={}
-for(const name of ['AdminDashboard','AdminGallery','ReceiptFields','ConfirmAction','CashFlow','GuestCheckin','AdminCheckin','OccupantFields']){
+for(const name of ['AdminDashboard','AdminGallery','AdminRates','ReceiptFields','ConfirmAction','CashFlow','GuestCheckin','AdminCheckin','OccupantFields']){
  const {descriptor}=parse(readFileSync('components/'+name+'.vue','utf8'))
  bundle(compileScript(descriptor,{id:name,inlineTemplate:true}).content,name)
  components[name]=(await load(name)).default
 }
-for(const [path,expected] of Object.entries({'':'Calendario de reservas','/reservas':'Buscar huésped','/reservas/nueva/2027-02-05':'2027-02-05','/reservas/r2':'Detalle de estadía','/reservas/r2/huesped':'Huéspedes registrados','/reservas/r2/editar':'Editar registro','/reservas/r2/check-in':'Registro de huéspedes','/huespedes':'Contactos'.toUpperCase(),'/huespedes/nuevo':'Nuevo huésped','/huespedes/g1':'Ficha del huésped','/huespedes/g1/editar':'Editar huésped','/finanzas':'Movimientos','/finanzas/cobro/r2':'Caja de ingreso','/finanzas/gasto':'Caja de salida','/galeria':'Subir fotos','/configuracion':'Propiedades','/configuracion/p1/editar':'Casa Sol','/configuracion/nueva':'Ubicación','/reservas/incorrecta':'Registro no encontrado'})){
+for(const [path,expected] of Object.entries({'':'Calendario de reservas','/reservas':'Buscar huésped','/reservas/nueva/2027-02-05':'2027-02-05','/reservas/r2':'Detalle de estadía','/reservas/r2/huesped':'Huéspedes registrados','/reservas/r2/editar':'Editar registro','/reservas/r2/check-in':'Registro de huéspedes','/huespedes':'Contactos'.toUpperCase(),'/huespedes/nuevo':'Nuevo huésped','/huespedes/g1':'Ficha del huésped','/huespedes/g1/editar':'Editar huésped','/finanzas':'Movimientos','/finanzas/cobro/r2':'Caja de ingreso','/finanzas/gasto':'Caja de salida','/tarifas':'Tarifas','/galeria':'Subir fotos','/configuracion':'Propiedades','/configuracion/p1/editar':'Casa Sol','/configuracion/nueva':'Ubicación','/reservas/incorrecta':'Registro no encontrado'})){
  route.path='/admin'+path
  assert.equal(router.resolve(route.path).name,'admin')
  const app=createSSRApp(components.AdminDashboard)
@@ -61,7 +61,7 @@ assert.equal(checkinLabel(completed,2),'Check-in completado')
 assert.equal(checkinLabel(completed,3),'Check-in a revisar')
 
 // Montar la ficha sin navegador y comprobar que pide la nómina de la estadía elegida.
-const makeNode=(text='')=>({text,children:[]})
+const makeNode=(text='')=>({text,children:[],addEventListener(){}})
 const renderer=createRenderer({
   createElement:()=>makeNode(),createText:makeNode,createComment:()=>makeNode(),
   insert(node,parent){node.parent=parent;parent.children.push(node)},
@@ -88,3 +88,23 @@ for(const value of ['Ana Ejemplo','11111111','Leo Prueba','22222222','Editar dat
   assert.ok(textOf(root).includes(value),value)
 }
 profile.unmount()
+
+// Las filas semanales muestran ingreso y salida. Las mensuales tienen un único campo.
+globalThis.useRuntimeConfig=()=>({public:{demo:false}})
+globalThis.$fetch=async(path,{query})=>{
+  assert.equal(path,'/api/admin/rates')
+  const y=query.year
+  return [
+    {start:y+'-01-02',end:y+'-01-08',usd:100},
+    {start:y+'-01-09',end:y+'-01-15',usd:null},
+    {start:y+'-03-01',end:y+'-03-31',usd:75}
+  ]
+}
+const priceRoot=makeNode()
+const ratesApp=renderer.createApp(components.AdminRates)
+ratesApp.mount(priceRoot)
+await nextTick()
+await nextTick()
+assert.match(textOf(priceRoot),/02\/01 → 09\/01/)
+assert.match(textOf(priceRoot),/Todo el mes/)
+ratesApp.unmount()

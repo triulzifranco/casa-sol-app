@@ -10,7 +10,11 @@ const endpoint='/api/admin/gallery'
 const headers={'x-casa-sol':'1'}
 async function refresh(){
   try{gallery.value=await $fetch<Gallery>(endpoint,{headers})}
-  catch{gallery.value=undefined;message.value='No se pudo cargar la galería. Revisá la sesión y la configuración.'}
+  catch(e:any){
+    gallery.value=undefined
+    message.value=e.statusCode===401?'Tu sesión venció. Volvé a iniciar sesión.':
+      e.data?.message||'No se pudo cargar la galería. Revisá la conexión y volvé a intentar.'
+  }
 }
 onMounted(()=>{if(!demo)refresh()})
 

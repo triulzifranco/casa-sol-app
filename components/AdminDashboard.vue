@@ -1,17 +1,17 @@
 <script setup lang="ts">
-import {CalendarDays,LayoutDashboard,Users,Wallet,Settings,MapPin,ChevronLeft,ChevronRight,Plus,ArrowUpRight,CheckCircle2,Clock,LogIn,LogOut,Menu,X,Search,CalendarCheck,CalendarRange,Home,Wrench,LockKeyhole,MessageCircle,FileText,Trash2,Edit3,Receipt,ExternalLink,ImagePlus,AlertCircle,PanelLeftClose,Filter,MoreHorizontal,Info,Sun} from 'lucide-vue-next'
+import {CalendarDays,LayoutDashboard,Users,Wallet,Tags,Settings,MapPin,ChevronLeft,ChevronRight,Plus,ArrowUpRight,CheckCircle2,Clock,LogIn,LogOut,Menu,X,Search,CalendarCheck,CalendarRange,Home,Wrench,LockKeyhole,MessageCircle,FileText,Trash2,Edit3,Receipt,ExternalLink,ImagePlus,AlertCircle,PanelLeftClose,Filter,MoreHorizontal,Info,Sun} from 'lucide-vue-next'
 import {checkinLabel,type CheckinSummary} from '~/shared/checkin'
 import {destinations,validReceipt} from '~/shared/receipts'
 import {dateKey,parseDate,addDays,nights,type Reservation,type Guest} from '~/composables/useRental'
 const {data,demo,user,ready,init,login,logout,save,recordPayment,remove,upload,viewDocument,deleteDocument}=useRental()
 const property=ref(''),period=ref(new Date(new Date().getFullYear(),new Date().getMonth(),1,12)),query=ref(''),statusFilter=ref('ALL'),screen=ref(''),selected=ref(''),error=ref(''),notice=ref(''),busy=ref(false),currency=ref('ARS'),email=ref(''),password=ref('')
 const form=reactive<any>({})
-const nav=[{name:'Calendario',icon:CalendarDays},{name:'Reservas',icon:CalendarCheck},{name:'Huéspedes',icon:Users},{name:'Finanzas',icon:Wallet},{name:'Galería',icon:ImagePlus},{name:'Configuración',icon:Settings}]
+const nav=[{name:'Calendario',icon:CalendarDays},{name:'Reservas',icon:CalendarCheck},{name:'Huéspedes',icon:Users},{name:'Finanzas',icon:Wallet},{name:'Tarifas',icon:Tags},{name:'Galería',icon:ImagePlus},{name:'Configuración',icon:Settings}]
 const types:any={BOOKING:'Reserva',OWNER_USE:'Uso propio',MAINTENANCE:'Mantenimiento',BLOCKED:'Bloqueo'}
 const statuses:any={PENDING:'Pendiente',CONFIRMED:'Confirmada',CHECKED_IN:'En alojamiento',CHECKED_OUT:'Finalizada',CANCELLED:'Cancelada'}
 const router=useRouter()
 const route=useRoute()
-const sections=['','reservas','huespedes','finanzas','galeria','configuracion']
+const sections=['','reservas','huespedes','finanzas','tarifas','galeria','configuracion']
 const section=computed(()=>route.path.split('/')[2]||'')
 const tab=computed(()=>nav[sections.indexOf(section.value)]?.name||nav[0].name)
 const base=(slug:string)=>slug?'/admin/'+slug:'/admin'
@@ -267,10 +267,9 @@ useHead({title:()=>tab.value+' · Casa Sol'})
 <div v-else class="app-shell" :class="{internal:screen}">
   <aside class="sidebar">
     <div class="brand"><div class="brandmark"><img src="/brand/casa-sol-seal.png" alt="" width="48" height="48"></div><div><strong>Casa Sol</strong><small>VALERIA DEL MAR</small></div></div>
-    <div class="property-card"><div class="property-icon"><Home :size="19"/></div><div><span>Tu alojamiento</span><select v-model="property" aria-label="Propiedad"><option v-if="!data.properties.length" value="">Sin propiedad</option><option v-for="p in data.properties" :key="p.id" :value="p.id">{{p.name}}</option></select></div></div>
     <p class="nav-label">ADMINISTRACIÓN</p>
     <nav><button v-for="n in nav" :key="n.name" :class="{active:tab===n.name}" @click="switchTab(n.name)"><component :is="n.icon" :size="19" stroke-width="1.8"/><span>{{n.name}}</span><span v-if="tab===n.name" class="nav-dot"></span></button></nav>
-    <div class="sidebar-bottom"><NuxtLink to="/portal" class="portal-link"><div class="portal-icon"><ExternalLink :size="19"/></div><div><b>Portal de huéspedes</b><span>Vista previa</span></div></NuxtLink><div class="profile"><div class="avatar">{{demo?'F':user?.email?.[0]?.toUpperCase()||'A'}}</div><div><b>Administrador</b><small>{{demo?'Modo demostración':user?.email}}</small></div><button v-if="!demo" class="icon-button" aria-label="Cerrar sesión" @click="guard(logout)"><LogOut :size="18"/></button></div></div>
+    <div class="sidebar-bottom"><NuxtLink to="/" class="portal-link"><div class="portal-icon"><ExternalLink :size="19"/></div><div><b>Portal de huéspedes</b><span>Ver sitio</span></div></NuxtLink><div class="profile"><div class="avatar">{{demo?'F':user?.email?.[0]?.toUpperCase()||'A'}}</div><div><b>Administrador</b><small>{{demo?'Modo demostración':user?.email}}</small></div><button v-if="!demo" class="icon-button" aria-label="Cerrar sesión" @click="guard(logout)"><LogOut :size="18"/></button></div></div>
   </aside>
   <main class="main" @keydown.esc="dismissMenu">
     <header class="mobile-header">
@@ -291,7 +290,7 @@ useHead({title:()=>tab.value+' · Casa Sol'})
           @click="dismissMenu();switchTab(n.name)">
           <component :is="n.icon" :size="20"/>{{n.name}}<ChevronRight :size="17"/>
         </button>
-        <NuxtLink to="/portal"><ExternalLink :size="20"/> Portal de huéspedes</NuxtLink>
+        <NuxtLink to="/"><ExternalLink :size="20"/> Portal de huéspedes</NuxtLink>
         <button v-if="!demo" :disabled="busy" @click="dismissMenu();guard(logout)"><LogOut :size="20"/> Cerrar sesión</button>
       </nav>
     </header>
@@ -333,6 +332,7 @@ useHead({title:()=>tab.value+' · Casa Sol'})
         <CashFlow :busy="busy" :payments="paymentList" :expenses="expensesList" :reservations="reservations" :name-of="nameOf" :money="money" :simple-date="simpleDate" @remove="deleteMovement"/>
         <div class="inline-note">Pendiente de cobro · {{money(balance,currency)}} <select v-model="currency" aria-label="Moneda del saldo"><option>ARS</option><option>USD</option></select></div>
       </section>
+      <AdminRates v-else-if="tab==='Tarifas'"/>
       <AdminGallery v-else-if="tab==='Galería'"/>
       <section v-else><div class="page-heading"><div><p class="eyebrow">TU ALOJAMIENTO</p><h1 tabindex="-1">Configuración</h1><p class="subtitle">Gestioná las propiedades que administrás.</p></div><button class="btn primary" @click="openProperty()"><Plus :size="18"/> Nueva propiedad</button></div><div class="panel"><div class="panel-head"><h2>Propiedades</h2></div><div v-for="p in data.properties" :key="p.id" class="property-row"><div class="property-icon"><Home :size="24"/></div><div><b>{{p.name}}</b><small>{{p.location}}</small></div><button class="btn secondary" @click="openProperty(p)"><Edit3 :size="17"/> Editar</button></div><div v-if="!data.properties.length" class="empty">Creá tu primera propiedad para comenzar.</div></div><div class="panel settings-card"><LockKeyhole :size="24"/><div><h2>Acceso y documentación</h2><p>{{demo?'La carga de documentos está deshabilitada durante la demostración. Iniciá sesión en la versión privada para cargar documentos.':'Los documentos se guardan en un bucket privado, con enlaces temporales de acceso.'}}</p></div></div></section>
 

@@ -8,12 +8,14 @@ process.env.NUXT_SUPABASE_URL='https://test.invalid'
 process.env.NUXT_SUPABASE_SECRET_KEY='sb_secret_fixture'
 process.env.NUXT_PUBLIC_DEMO='false'
 let gallery={revision:randomUUID(),photos:[]}
+let missingTable=false
 const files=new Map()
 globalThis.fetch=async(url,opts)=>{
   const {hostname,pathname}=new URL(url)
   assert.equal(hostname,'test.invalid')
   if(pathname==='/rest/v1/rpc/admin_session')return Response.json({id:randomUUID()})
   if(pathname==='/rest/v1/portal_gallery'){
+    if(missingTable)return Response.json({code:'PGRST205',message:'missing table'},{status:404})
     if(opts.method==='PATCH'){
       gallery=JSON.parse(opts.body)
       return Response.json([{id:1}])
@@ -30,6 +32,17 @@ globalThis.fetch=async(url,opts)=>{
 const {default:handler}=await import('../.netlify/functions-internal/server/main.mjs')
 const call=(path,headers={},method='GET',body)=>handler(new Request('https://example.invalid/api/'+path,{headers,method,body}))
 const auth={cookie:'casa_sol_session='+'a'.repeat(64),'x-casa-sol':'1'}
+test('Solo administración recibe la indicación de la migración pendiente',async()=>{
+  missingTable=true
+  try{
+    const admin=await call('admin/gallery',auth)
+    assert.equal(admin.status,503)
+    assert.match((await admin.json()).message,/010_gallery\.sql/)
+    const portal=await call('gallery')
+    assert.equal(portal.status,503)
+    assert.doesNotMatch(await portal.text(),/010_gallery|PGRST205/)
+  }finally{missingTable=false}
+})
 const change=(action,id='',body)=>call('admin/gallery',{...auth,'x-action':action,'x-photo':id,
   'x-revision':gallery.revision,'content-type':'image/jpeg'},'POST',body)
 test('Galería privada para edición y lectura pública de fotos publicadas',async()=>{

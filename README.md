@@ -33,7 +33,7 @@ node --test tests/nitro.test.mjs
 
 Las pruebas invocan la función compilada con un servicio simulado. No usan el proyecto de producción.
 
-Mantener las tablas y los buckets privados. Nitro entrega únicamente las fotos de la galería en sus rutas públicas. Nunca publicar nombres, documentos o datos de contacto.
+Mantener las tablas y los buckets privados. Nitro entrega las fotos publicadas y responde consultas de disponibilidad y precio sin exponer las reservas. Nunca publicar nombres, documentos o datos de contacto.
 
 ## Reglas
 - Una sola tabla reservations con tipo BOOKING, OWNER_USE, MAINTENANCE, BLOCKED, y estado independiente. Intervalos [ingreso,salida), de forma que se admite salida e ingreso el mismo día. Pending ocupa disponibilidad hasta cancelación. La exclusión GiST de PostgreSQL evita solapamientos incluso ante concurrencia.
@@ -41,7 +41,15 @@ Mantener las tablas y los buckets privados. Nitro entrega únicamente las fotos 
 - Los indicadores mensuales muestran ocupación confirmada/finalizada (no incluyen pendientes ni uso propio), reservas que se solapan con el mes, cobros por fecha de pago y saldo global no cancelado.
 - Para los DNI, bucket guest-documents privado y enlaces firmados por 60 segundos. En demo se deshabilita carga.
 - WhatsApp semiautomático abre un enlace con texto prearmado; exige teléfono internacional y envío manual.
-- No se han activado todavía automatizaciones por WhatsApp, pagos online, integración de canales externos, tarifas estacionales, PWA offline.
+- No se han activado todavía automatizaciones por WhatsApp, pagos online, integración de canales externos ni PWA offline.
+
+## Tarifas y consultas
+
+Aplicar manualmente `supabase/migrations/011_portal_rates.sql` antes de desplegar. En Administración → Tarifas elegir el año, ingresar el precio por noche en USD para la unidad completa y guardar. Vaciar un importe y guardar retira esa tarifa. Los cambios no modifican reservas existentes.
+
+De marzo a noviembre rige un precio por mes. De diciembre a febrero el precio cambia cada sábado. La semana que cruza de año se puede editar desde ambos años y comparte un único importe. El primer tramo empieza el 1 de diciembre y el último termina con la salida del 1 de marzo.
+
+La consulta supone una sola unidad. Nitro verifica las fechas contra todas las ocupaciones salvo las canceladas, suma las noches en centavos y omite el total si falta alguna tarifa. La fecha de salida no se cobra. Para probar con persistencia simulada, compilar para Netlify y ejecutar `node --test tests/rates.test.mjs`.
 - La demostración no sustituye la validación de Supabase y Netlify con una cuenta real.
 
 ## Galería del portal
@@ -53,7 +61,7 @@ El navegador reduce cada imagen a un máximo de 1920 px por lado. Nitro valida y
 Prueba local después de compilar para Netlify con almacenamiento simulado mediante node --test tests/gallery.test.mjs.
 
 ## Identidad de marca y portal
-La identidad de Casa Sol se inspira en el sello proporcionado: verde salvia, marfil cálido, dorado arena y tipografía editorial. La ruta /portal es una vista previa accesible sin sesión. El formulario de fechas todavía no consulta disponibilidad ni registra solicitudes.
+La identidad de Casa Sol se inspira en el sello proporcionado: verde salvia, marfil cálido, dorado arena y tipografía editorial. El portal público es la página de inicio (/). Los enlaces a /portal siguen funcionando. El enlace Ingreso del pie lleva a /admin.
 
 
 ## Subir a GitHub
@@ -78,7 +86,7 @@ No subir el archivo `.env`. Usar las variables del panel de Netlify para el desp
 El login de Nitro, los permisos y el bucket privado todavía deben probarse contra
 un proyecto Supabase real. No ingresar datos de huéspedes ni fotografías de DNI
 hasta validar el acceso compartido, el bloqueo de terceros y el proceso de eliminación de documentación.
-La vista `/portal` no consulta disponibilidad real ni recibe solicitudes.
+La consulta pública de fechas requiere el servidor configurado y no genera reservas.
 
 ## Cobros y cajas
 
