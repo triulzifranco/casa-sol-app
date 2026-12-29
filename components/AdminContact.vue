@@ -27,7 +27,7 @@ onMounted(()=>request())
 <template>
   <section class="panel contact">
     <h2><MessageCircle :size="21" aria-hidden="true"/> WhatsApp del portal</h2>
-    <p>Los visitantes podrán ver este número al consultar fechas disponibles con precio. Dejá el campo vacío y guardá para ocultar el botón.</p>
+    <p>Este número será público al final del portal y en las cotizaciones con disponibilidad. Dejá el campo vacío y guardá para ocultar ambos botones.</p>
     <form v-if="ready" @submit.prevent="request(true)">
       <label>Teléfono de contacto con código de país
         <input v-model="phone" type="tel" maxlength="40" placeholder="+54 9 11 1234 5678" :disabled="busy" @input="message=''">

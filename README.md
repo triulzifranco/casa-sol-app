@@ -45,7 +45,7 @@ Mantener las tablas y los buckets privados. Nitro entrega las fotos publicadas y
 
 ## WhatsApp del portal
 
-Aplicar manualmente `supabase/migrations/012_portal_contact.sql`. En Administración → Configuración → WhatsApp del portal guardar el número público con código de país. Dejarlo vacío y guardar desactiva el enlace en las próximas consultas. El número es visible en el enlace de WhatsApp cuando hay disponibilidad y precio completo. El visitante revisa y envía el mensaje desde WhatsApp. La consulta no crea una reserva.
+Aplicar manualmente `supabase/migrations/012_portal_contact.sql`. En Administración → Configuración → WhatsApp del portal guardar el número público con código de país. El enlace al final del portal permite consultas sin fechas. Las cotizaciones con disponibilidad y precio completo incluyen otro enlace con los datos de la estadía. Vaciar el número y guardar desactiva ambos enlaces en las próximas cargas. El visitante revisa y envía el mensaje desde WhatsApp. La consulta no crea una reserva.
 
 ## Tarifas y consultas
 

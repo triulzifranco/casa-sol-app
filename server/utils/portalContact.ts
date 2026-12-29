@@ -15,6 +15,10 @@ export async function readPortalContact(event:H3Event,admin=false){
   return contactNumber(data?.whatsapp)
 }
 
+export function portalWhatsAppUrl(phone:string,text:string){
+  return 'https://wa.me/'+phone+'?text='+encodeURIComponent(text)
+}
+
 export function quoteWhatsApp(phone:string,checkIn:string,checkOut:string,nights:number,totalUsd:number){
   const date=(iso:string)=>iso.split('-').reverse().join('/')
   const total=totalUsd.toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2})
@@ -28,5 +32,5 @@ export function quoteWhatsApp(phone:string,checkIn:string,checkOut:string,nights
     '',
     '¿Me confirman la disponibilidad y cómo puedo reservar? ¡Gracias!'
   ].join('\n')
-  return 'https://wa.me/'+phone+'?text='+encodeURIComponent(text)
+  return portalWhatsAppUrl(phone,text)
 }

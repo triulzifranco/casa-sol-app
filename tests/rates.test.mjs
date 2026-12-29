@@ -84,15 +84,20 @@ test('Las reservas pendientes ocupan fechas, las canceladas no',async()=>{
   assert.equal((await quote('2099-06-01','2099-06-02')).totalUsd,70)
   assert.equal((await quote('2099-06-04','2099-06-06')).totalUsd,140)
 })
-test('WhatsApp solo para fechas libres con precio y contacto configurado',async()=>{
+test('Contacto general sin fechas y mensaje de cotización solo con precio y disponibilidad',async()=>{
   const path='admin/contact'
   assert.equal((await call(path)).status,401)
   assert.equal((await call(path,{phone:''})).status,401)
   assert.equal((await call(path,{phone:'https://example.invalid'},true)).status,400)
+  assert.deepEqual(await (await call('contact')).json(),{whatsappUrl:null})
   await save(2099,[['2099-06-01',100.25]])
   assert.equal((await quote('2099-06-04','2099-06-06')).whatsappUrl,undefined)
   assert.equal((await call(path,{phone:'+54 9 (11) 1234-5678'},true)).status,200)
   assert.deepEqual(await (await call(path,undefined,true)).json(),{phone:'5491112345678'})
+  const general=new URL((await (await call('contact')).json()).whatsappUrl)
+  assert.equal(general.origin+general.pathname,'https://wa.me/5491112345678')
+  assert.match(general.searchParams.get('text'),/Casa Sol/)
+  assert.doesNotMatch(general.searchParams.get('text'),/Ingreso|Salida|USD/)
   const url=new URL((await quote('2099-06-04','2099-06-06')).whatsappUrl)
   assert.equal(url.origin+url.pathname,'https://wa.me/5491112345678')
   const text=url.searchParams.get('text')
@@ -101,5 +106,6 @@ test('WhatsApp solo para fechas libres con precio y contacto configurado',async(
   assert.equal((await quote('2099-06-01','2099-06-03')).whatsappUrl,undefined)
   assert.equal((await quote('2099-07-01','2099-07-03')).whatsappUrl,undefined)
   assert.equal((await call(path,{phone:''},true)).status,200)
+  assert.deepEqual(await (await call('contact')).json(),{whatsappUrl:null})
   assert.equal((await quote('2099-06-04','2099-06-06')).whatsappUrl,undefined)
 })
