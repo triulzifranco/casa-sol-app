@@ -2,6 +2,7 @@
 import {CalendarDays,MapPin,Users,Sun,Waves,Leaf,LockKeyhole,Menu,X,Info} from 'lucide-vue-next'
 import {dateKey,parseDate,addDays} from '~/composables/useRental'
 useHead({title:'Casa Sol - Valeria del Mar | Tu estadía en la costa'})
+const {data:photos}=useFetch<string[]>('/api/gallery',{default:()=>[],retry:0})
 const menuOpen=ref(false)
 const checkIn=ref(''),checkOut=ref(''),people=ref(2),message=ref('')
 const minDate=dateKey(new Date())
@@ -31,12 +32,13 @@ const consult=()=>{
       <div class="sol-hero-text">
         <p class="sol-kicker"><span></span> VALERIA DEL MAR · ARGENTINA</p>
         <h1>Tu pausa<br />cerca del <em>mar.</em></h1>
-        <p>Un departamento para disfrutar de la costa, bajar un cambio y hacer de cada estadía un momento propio.</p>
+        <p>La unidad 5 está en el primer piso, con acceso por escalera.</p>
         <div class="sol-hero-actions"><a class="sol-btn" href="#reservas">Consultá disponibilidad</a><a class="sol-quiet-link" href="#el-departamento">Conocé Casa Sol</a></div>
       </div>
       <div class="sol-hero-media">
-        <img src="/brand/costa.webp" alt="Ilustración fotográfica de dunas, pastos costeros y el mar al atardecer" width="1350" height="950" fetchpriority="high">
-        <span class="sol-photo-credit">Imagen ilustrativa del entorno</span>
+        <img v-if="photos?.length" :src="'/api/gallery/'+photos[0]" alt="Casa Sol en Valeria del Mar" fetchpriority="high">
+        <img v-else src="/brand/costa.webp" alt="Ilustración fotográfica de dunas, pastos costeros y el mar al atardecer" width="1350" height="950" fetchpriority="high">
+        <span v-if="!photos?.length" class="sol-photo-credit">Imagen ilustrativa del entorno</span>
         <div class="sol-seal-card"><img src="/brand/casa-sol-seal.png" alt="Sello de Casa Sol" width="170" height="170"></div>
       </div>
     </section>
@@ -52,10 +54,10 @@ const consult=()=>{
     </section>
     <section class="sol-intro" id="el-departamento">
       <div class="sol-intro-copy">
-        <p class="sol-kicker"><span></span> EL DEPARTAMENTO</p>
+        <p class="sol-kicker"><span></span> EL DEPARTAMENTO · UNIDAD 5</p>
         <h2>Un lugar para sentirte<br class="hide-mobile"/> como en casa.</h2>
         <p>Casa Sol está en Valeria del Mar, uno de esos rincones de la costa donde el aire de mar y los días tranquilos invitan a desconectar.</p>
-        <p class="sol-secondary">Próximamente vas a poder conocer el departamento, recorrer sus espacios y organizar tu próxima visita.</p>
+        <a class="sol-quiet-link" href="#complejo">Conocé los espacios del complejo</a>
       </div>
       <div class="sol-values">
         <div><span class="sol-value-icon"><Waves :size="26" stroke-width="1.5"/></span><div><h3>El mar</h3><p>Tiempo para salir, caminar y disfrutar de la costa.</p></div></div>
@@ -63,6 +65,8 @@ const consult=()=>{
         <div><span class="sol-value-icon"><Sun :size="26" stroke-width="1.5"/></span><div><h3>Tu tiempo</h3><p>Una estadía a tu propio ritmo.</p></div></div>
       </div>
     </section>
+    <PortalGallery v-if="photos?.length" :photos="photos"/>
+    <PortalAmenities/>
     <section class="sol-location" id="ubicacion">
       <div><MapPin :size="29" stroke-width="1.5"/><p class="sol-kicker">COSTA ATLÁNTICA</p><h2>Valeria del Mar</h2><p>Partido de Pinamar, Buenos Aires, Argentina.</p></div>
       <div class="sol-location-art" aria-hidden="true"><div class="sol-location-sun"></div><div class="sol-location-horizon"></div><div class="sol-location-dune"></div></div>

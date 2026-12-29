@@ -33,7 +33,7 @@ node --test tests/nitro.test.mjs
 
 Las pruebas invocan la función compilada con un servicio simulado. No usan el proyecto de producción.
 
-No exponer las tablas ni el bucket a visitantes anónimos. La ruta /portal expresa una etapa futura; no permite consultar ni modificar información. Se recomienda un endpoint independiente que entregue solamente intervalos ocupados y tokens de check-in de un solo uso con vencimiento. Nunca publicar nombres, documentos o datos de contacto.
+Mantener las tablas y los buckets privados. Nitro entrega únicamente las fotos de la galería en sus rutas públicas. Nunca publicar nombres, documentos o datos de contacto.
 
 ## Reglas
 - Una sola tabla reservations con tipo BOOKING, OWNER_USE, MAINTENANCE, BLOCKED, y estado independiente. Intervalos [ingreso,salida), de forma que se admite salida e ingreso el mismo día. Pending ocupa disponibilidad hasta cancelación. La exclusión GiST de PostgreSQL evita solapamientos incluso ante concurrencia.
@@ -41,11 +41,19 @@ No exponer las tablas ni el bucket a visitantes anónimos. La ruta /portal expre
 - Los indicadores mensuales muestran ocupación confirmada/finalizada (no incluyen pendientes ni uso propio), reservas que se solapan con el mes, cobros por fecha de pago y saldo global no cancelado.
 - Para los DNI, bucket guest-documents privado y enlaces firmados por 60 segundos. En demo se deshabilita carga.
 - WhatsApp semiautomático abre un enlace con texto prearmado; exige teléfono internacional y envío manual.
-- No se han activado todavía automatizaciones por WhatsApp, pagos online, integración de canales externos, tarifas estacionales, fotos públicas, PWA offline ni check-in público.
+- No se han activado todavía automatizaciones por WhatsApp, pagos online, integración de canales externos, tarifas estacionales, PWA offline.
 - La demostración no sustituye la validación de Supabase y Netlify con una cuenta real.
 
+## Galería del portal
+
+Aplicar manualmente supabase/migrations/010_gallery.sql antes de desplegar. Crea la lista ordenada y un bucket privado separado de los documentos. En Administración → Galería, seleccionar una o varias fotos. Las fotos quedan visibles públicamente de inmediato en /portal y /api/gallery. La primera es la portada. Al vaciar la lista reaparece la ilustración de la costa.
+
+El navegador reduce cada imagen a un máximo de 1920 px por lado. Nitro valida y recodifica el JPEG sin conservar los metadatos. La descarga entrega la copia publicada. Conservar los originales aparte. La edición requiere sesión y está desactivada en demo.
+
+Prueba local después de compilar para Netlify con almacenamiento simulado mediante node --test tests/gallery.test.mjs.
+
 ## Identidad de marca y portal
-La identidad de Casa Sol se inspira en el sello proporcionado: verde salvia, marfil cálido, dorado arena y tipografía editorial. La ruta /portal es una vista previa privada del futuro portal de huéspedes, accesible desde el panel. El formulario de fechas es una maqueta interactiva y no consulta la disponibilidad ni registra solicitudes. Se usará fotografía real del departamento cuando el propietario la proporcione.
+La identidad de Casa Sol se inspira en el sello proporcionado: verde salvia, marfil cálido, dorado arena y tipografía editorial. La ruta /portal es una vista previa accesible sin sesión. El formulario de fechas todavía no consulta disponibilidad ni registra solicitudes.
 
 
 ## Subir a GitHub

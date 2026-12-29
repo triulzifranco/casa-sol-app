@@ -20,12 +20,12 @@ function bundle(source,name){
 bundle(readFileSync('composables/useRental.ts','utf8'),'rental')
 globalThis.useRental=(await load('rental')).useRental
 const components={}
-for(const name of ['AdminDashboard','ReceiptFields','ConfirmAction','CashFlow','GuestCheckin','AdminCheckin','OccupantFields']){
+for(const name of ['AdminDashboard','AdminGallery','ReceiptFields','ConfirmAction','CashFlow','GuestCheckin','AdminCheckin','OccupantFields']){
  const {descriptor}=parse(readFileSync('components/'+name+'.vue','utf8'))
  bundle(compileScript(descriptor,{id:name,inlineTemplate:true}).content,name)
  components[name]=(await load(name)).default
 }
-for(const [path,expected] of Object.entries({'':'Calendario de reservas','/reservas':'Buscar huésped','/reservas/nueva/2027-02-05':'2027-02-05','/reservas/r2':'Detalle de estadía','/reservas/r2/huesped':'Huéspedes registrados','/reservas/r2/editar':'Editar registro','/reservas/r2/check-in':'Registro de huéspedes','/huespedes':'Contactos'.toUpperCase(),'/huespedes/nuevo':'Nuevo huésped','/huespedes/g1':'Ficha del huésped','/huespedes/g1/editar':'Editar huésped','/finanzas':'Movimientos','/finanzas/cobro/r2':'Caja de ingreso','/finanzas/gasto':'Caja de salida','/configuracion':'Propiedades','/configuracion/p1/editar':'Casa Sol','/configuracion/nueva':'Ubicación','/reservas/incorrecta':'Registro no encontrado'})){
+for(const [path,expected] of Object.entries({'':'Calendario de reservas','/reservas':'Buscar huésped','/reservas/nueva/2027-02-05':'2027-02-05','/reservas/r2':'Detalle de estadía','/reservas/r2/huesped':'Huéspedes registrados','/reservas/r2/editar':'Editar registro','/reservas/r2/check-in':'Registro de huéspedes','/huespedes':'Contactos'.toUpperCase(),'/huespedes/nuevo':'Nuevo huésped','/huespedes/g1':'Ficha del huésped','/huespedes/g1/editar':'Editar huésped','/finanzas':'Movimientos','/finanzas/cobro/r2':'Caja de ingreso','/finanzas/gasto':'Caja de salida','/galeria':'Subir fotos','/configuracion':'Propiedades','/configuracion/p1/editar':'Casa Sol','/configuracion/nueva':'Ubicación','/reservas/incorrecta':'Registro no encontrado'})){
  route.path='/admin'+path
  assert.equal(router.resolve(route.path).name,'admin')
  const app=createSSRApp(components.AdminDashboard)

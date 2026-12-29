@@ -6,12 +6,12 @@ import {dateKey,parseDate,addDays,nights,type Reservation,type Guest} from '~/co
 const {data,demo,user,ready,init,login,logout,save,recordPayment,remove,upload,viewDocument,deleteDocument}=useRental()
 const property=ref(''),period=ref(new Date(new Date().getFullYear(),new Date().getMonth(),1,12)),query=ref(''),statusFilter=ref('ALL'),screen=ref(''),selected=ref(''),error=ref(''),notice=ref(''),busy=ref(false),currency=ref('ARS'),email=ref(''),password=ref('')
 const form=reactive<any>({})
-const nav=[{name:'Calendario',icon:CalendarDays},{name:'Reservas',icon:CalendarCheck},{name:'Huéspedes',icon:Users},{name:'Finanzas',icon:Wallet},{name:'Configuración',icon:Settings}]
+const nav=[{name:'Calendario',icon:CalendarDays},{name:'Reservas',icon:CalendarCheck},{name:'Huéspedes',icon:Users},{name:'Finanzas',icon:Wallet},{name:'Galería',icon:ImagePlus},{name:'Configuración',icon:Settings}]
 const types:any={BOOKING:'Reserva',OWNER_USE:'Uso propio',MAINTENANCE:'Mantenimiento',BLOCKED:'Bloqueo'}
 const statuses:any={PENDING:'Pendiente',CONFIRMED:'Confirmada',CHECKED_IN:'En alojamiento',CHECKED_OUT:'Finalizada',CANCELLED:'Cancelada'}
 const router=useRouter()
 const route=useRoute()
-const sections=['','reservas','huespedes','finanzas','configuracion']
+const sections=['','reservas','huespedes','finanzas','galeria','configuracion']
 const section=computed(()=>route.path.split('/')[2]||'')
 const tab=computed(()=>nav[sections.indexOf(section.value)]?.name||nav[0].name)
 const base=(slug:string)=>slug?'/admin/'+slug:'/admin'
@@ -333,6 +333,7 @@ useHead({title:()=>tab.value+' · Casa Sol'})
         <CashFlow :busy="busy" :payments="paymentList" :expenses="expensesList" :reservations="reservations" :name-of="nameOf" :money="money" :simple-date="simpleDate" @remove="deleteMovement"/>
         <div class="inline-note">Pendiente de cobro · {{money(balance,currency)}} <select v-model="currency" aria-label="Moneda del saldo"><option>ARS</option><option>USD</option></select></div>
       </section>
+      <AdminGallery v-else-if="tab==='Galería'"/>
       <section v-else><div class="page-heading"><div><p class="eyebrow">TU ALOJAMIENTO</p><h1 tabindex="-1">Configuración</h1><p class="subtitle">Gestioná las propiedades que administrás.</p></div><button class="btn primary" @click="openProperty()"><Plus :size="18"/> Nueva propiedad</button></div><div class="panel"><div class="panel-head"><h2>Propiedades</h2></div><div v-for="p in data.properties" :key="p.id" class="property-row"><div class="property-icon"><Home :size="24"/></div><div><b>{{p.name}}</b><small>{{p.location}}</small></div><button class="btn secondary" @click="openProperty(p)"><Edit3 :size="17"/> Editar</button></div><div v-if="!data.properties.length" class="empty">Creá tu primera propiedad para comenzar.</div></div><div class="panel settings-card"><LockKeyhole :size="24"/><div><h2>Acceso y documentación</h2><p>{{demo?'La carga de documentos está deshabilitada durante la demostración. Iniciá sesión en la versión privada para cargar documentos.':'Los documentos se guardan en un bucket privado, con enlaces temporales de acceso.'}}</p></div></div></section>
 
 
