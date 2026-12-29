@@ -43,6 +43,10 @@ Mantener las tablas y los buckets privados. Nitro entrega las fotos publicadas y
 - WhatsApp semiautomático abre un enlace con texto prearmado; exige teléfono internacional y envío manual.
 - No se han activado todavía automatizaciones por WhatsApp, pagos online, integración de canales externos ni PWA offline.
 
+## WhatsApp del portal
+
+Aplicar manualmente `supabase/migrations/012_portal_contact.sql`. En Administración → Configuración → WhatsApp del portal guardar el número público con código de país. Dejarlo vacío y guardar desactiva el enlace en las próximas consultas. El número es visible en el enlace de WhatsApp cuando hay disponibilidad y precio completo. El visitante revisa y envía el mensaje desde WhatsApp. La consulta no crea una reserva.
+
 ## Tarifas y consultas
 
 Aplicar manualmente `supabase/migrations/011_portal_rates.sql` antes de desplegar. En Administración → Tarifas elegir el año, ingresar el precio por noche en USD para la unidad completa y guardar. Vaciar un importe y guardar retira esa tarifa. Los cambios no modifican reservas existentes.

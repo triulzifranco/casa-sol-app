@@ -5,6 +5,8 @@ export const casaSolToday=()=>new Intl.DateTimeFormat('sv-SE',{
 export type RatePeriod={start:string,end:string,usd:number|null}
 export type RateQuote={
   nights:number
-  totalUsd:number|null
   available:boolean
-}
+} & (
+  | {totalUsd:null}
+  | {totalUsd:number,nightlyRates:{nights:number,usd:number}[],whatsappUrl?:string}
+)

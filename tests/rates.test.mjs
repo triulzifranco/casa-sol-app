@@ -5,6 +5,7 @@ process.env.NUXT_SUPABASE_URL='https://test.invalid'
 process.env.NUXT_SUPABASE_SECRET_KEY='sb_secret_fixture'
 process.env.NUXT_PUBLIC_DEMO='false'
 const prices=new Map()
+let whatsapp=null
 const reservations=[
   {check_in:'2099-06-02',check_out:'2099-06-04',status:'PENDING'},
   {check_in:'2099-06-04',check_out:'2099-06-06',status:'CANCELLED'}
@@ -13,6 +14,14 @@ globalThis.fetch=async(url,opts)=>{
   const {hostname,pathname,searchParams:q}=new URL(url)
   assert.equal(hostname,'test.invalid')
   if(pathname==='/rest/v1/rpc/admin_session')return Response.json({id:'admin'})
+  if(pathname==='/rest/v1/portal_contact'){
+    assert.equal(q.get('id'),'eq.1')
+    if(opts.method==='PATCH'){
+      whatsapp=JSON.parse(opts.body).whatsapp
+      return Response.json({id:1})
+    }
+    return Response.json({whatsapp})
+  }
   if(pathname==='/rest/v1/portal_rates'){
     if(opts.method==='POST'){
       for(const row of JSON.parse(opts.body))prices.set(row.period_start,row)
@@ -36,7 +45,7 @@ const call=(path,body,admin=false)=>handler(new Request('https://example.invalid
 }))
 const save=(year,rows)=>call('admin/rates',{year,rates:rows.map(([start,usd])=>({start,usd}))},true)
 const quote=async(checkIn,checkOut)=> {
-  const res=await call('quote',{checkIn,checkOut,people:3})
+  const res=await call('quote',{checkIn,checkOut})
   assert.equal(res.status,200)
   return res.json()
 }
@@ -54,9 +63,11 @@ test('Solo un administrador puede listar y modificar tarifas válidas',async()=>
 test('El sábado cambia el precio y la noche de salida queda afuera',async()=>{
   assert.equal((await save(2098,[['2098-12-27',100.50]])).status,200)
   assert.equal((await save(2099,[['2099-01-03',125]])).status,200)
-  assert.deepEqual(await quote('2098-12-31','2099-01-04'),{available:true,nights:4,totalUsd:426.50})
-  assert.equal((await quote('2099-01-03','2099-01-10')).totalUsd,875)
-  assert.equal((await quote('2099-01-03','2099-01-11')).totalUsd,null)
+  assert.deepEqual(await quote('2098-12-31','2099-01-04'),{available:true,nights:4,totalUsd:426.50,
+    nightlyRates:[{nights:3,usd:100.50},{nights:1,usd:125}]})
+  assert.deepEqual(await quote('2099-01-03','2099-01-10'),{available:true,nights:7,totalUsd:875,
+    nightlyRates:[{nights:7,usd:125}]})
+  assert.deepEqual(await quote('2099-01-03','2099-01-11'),{available:true,nights:8,totalUsd:null})
   assert.equal((await save(2099,[['2099-01-03',null]])).status,200)
   assert.equal((await quote('2099-01-03','2099-01-04')).totalUsd,null)
 })
@@ -65,11 +76,30 @@ test('Meses completos, año bisiesto y límites del verano',async()=>{
   assert.equal((await quote('2096-02-29','2096-03-02')).totalUsd,160)
   assert.equal((await save(2099,[['2099-11-01',80],['2099-12-01',120]])).status,200)
   assert.equal((await quote('2099-11-30','2099-12-02')).totalUsd,200)
-  assert.equal((await call('quote',{checkIn:'2099-02-29',checkOut:'2099-03-01',people:2})).status,400)
+  assert.equal((await call('quote',{checkIn:'2099-02-29',checkOut:'2099-03-01'})).status,400)
 })
 test('Las reservas pendientes ocupan fechas, las canceladas no',async()=>{
   await save(2099,[['2099-06-01',70]])
   assert.deepEqual(await quote('2099-06-01','2099-06-03'),{available:false,nights:2,totalUsd:null})
   assert.equal((await quote('2099-06-01','2099-06-02')).totalUsd,70)
   assert.equal((await quote('2099-06-04','2099-06-06')).totalUsd,140)
+})
+test('WhatsApp solo para fechas libres con precio y contacto configurado',async()=>{
+  const path='admin/contact'
+  assert.equal((await call(path)).status,401)
+  assert.equal((await call(path,{phone:''})).status,401)
+  assert.equal((await call(path,{phone:'https://example.invalid'},true)).status,400)
+  await save(2099,[['2099-06-01',100.25]])
+  assert.equal((await quote('2099-06-04','2099-06-06')).whatsappUrl,undefined)
+  assert.equal((await call(path,{phone:'+54 9 (11) 1234-5678'},true)).status,200)
+  assert.deepEqual(await (await call(path,undefined,true)).json(),{phone:'5491112345678'})
+  const url=new URL((await quote('2099-06-04','2099-06-06')).whatsappUrl)
+  assert.equal(url.origin+url.pathname,'https://wa.me/5491112345678')
+  const text=url.searchParams.get('text')
+  for(const value of ['Casa Sol','unidad 5','04/06/2099','06/06/2099','2 noches','USD 200,50'])
+    assert.ok(text.includes(value))
+  assert.equal((await quote('2099-06-01','2099-06-03')).whatsappUrl,undefined)
+  assert.equal((await quote('2099-07-01','2099-07-03')).whatsappUrl,undefined)
+  assert.equal((await call(path,{phone:''},true)).status,200)
+  assert.equal((await quote('2099-06-04','2099-06-06')).whatsappUrl,undefined)
 })

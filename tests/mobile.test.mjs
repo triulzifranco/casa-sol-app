@@ -20,7 +20,7 @@ function bundle(source,name){
 bundle(readFileSync('composables/useRental.ts','utf8'),'rental')
 globalThis.useRental=(await load('rental')).useRental
 const components={}
-for(const name of ['AdminDashboard','AdminGallery','AdminRates','ReceiptFields','ConfirmAction','CashFlow','GuestCheckin','AdminCheckin','OccupantFields']){
+for(const name of ['AdminDashboard','AdminGallery','AdminContact','AdminRates','ReceiptFields','ConfirmAction','CashFlow','GuestCheckin','AdminCheckin','OccupantFields']){
  const {descriptor}=parse(readFileSync('components/'+name+'.vue','utf8'))
  bundle(compileScript(descriptor,{id:name,inlineTemplate:true}).content,name)
  components[name]=(await load(name)).default
